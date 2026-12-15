@@ -1,27 +1,48 @@
-# citedwhere
+# CitedWhere 2.0
 
-find papers that cite your work, verify references on the page, and organize pdfs in a local library.
+Find papers that cite your work. Open the reference, read the passage and keep a record of how other researchers used your findings.
 
-**[Download CitedWhere for Mac](https://github.com/mehmet-bicakci/citedwhere/releases/latest)** · apple silicon · macos 14 or later
+**[Download CitedWhere for Mac](https://github.com/mehmet-bicakci/citedwhere/releases/latest)** · Apple silicon · macOS 14 or later · MIT license
 
-Choose the macOS ARM64 ZIP under **Assets**. Unzip the download and move `citedwhere.app` to Applications. The app includes Python. macOS may block the first launch because the app is ad hoc signed and lacks Apple notarization.
+Download the macOS ARM64 ZIP and its SHA-256 checksum from **Assets**. Unzip it and move **citedwhere.app** to Applications. The app includes Python. The build is ad hoc signed and has no Apple notarization. macOS may block the first launch.
 
-## get started
+## Get started
 
-- **try the demo** to review a sample reference on pdf page 2. choose **apply review**, select `review.json`, then choose **scan and browse**.
-- **new library** creates a folder for your workbook, inbox and papers. **open library** connects to an existing folder.
-- **search for citations** checks openalex, semantic scholar and opencitations. review each candidate before [filing the paper](#collect-and-review-papers).
+Choose **New library** for an empty workbook and inbox, **Open library** for an existing public-edition folder, or **Try the demo** for a fictional paper. The Mac app opens an integrated workspace. The library manager remains available from the Library menu.
+
+1. Choose **Add publication** and enter a title, year, authors and DOI when available. Choose **Profiles and indexing → Add profile** to link an account. Pick a service or add a custom HTTPS page with your own label. You can edit, archive and restore profiles. Each library keeps its own list and dated observations. You can use the library without any profiles.
+2. Select **Update citations** to check the inbox and search OpenAlex, Semantic Scholar and OpenCitations. **Refresh view** reads saved records offline. To focus an online search, select a publication in Citation searches and choose **Update this paper**.
+3. In **Inbox**, select **Add PDFs** or check existing files. Choose **Review matches** to inspect the title and byline, compare possible matches and record the reference page for each work you verified. Select the version and evidence type before confirming. You can file several relationships together. No JSON editing is needed in the Mac app.
+4. In **Citation contexts**, find a passage and check it in the PDF. Save the quotation, page, role, interpretation and limitations. Review the reading before saving it as an impact example.
+
+**Try it in the demo.** The fictional paper by Casey Sample was published in 2026. Its citation to Taylor Example appears on PDF page 1. Its reference is on page 2. You can practice the review form or use **Library → Apply a review file** with the supplied `review.json`. Then check how the page 1 passage is used. Keep this fictional library separate from your own research.
+
+## What you can do
+
+- **Follow one publication** across citations, contexts and saved search results. Compare links, unique sources, complete PDFs and accepted evidence excerpts. Select a year, author relationship, document type or index evidence category to inspect the underlying records.
+- **Check the evidence.** The PDF finder suggests author–year and numbered references, including ranges. Compare up to three saved passages. Correct an interpretation or mark it unclear. A reference can be verified even when no attributable in-text passage is found. Scanned PDFs may need manual review.
+- **Prepare an impact example.** Select reviewed examples and copy paraphrases with limitations and source locators. A citation alone does not demonstrate endorsement or measure impact. Check every claim against the original paper.
+- **Review incoming work.** The Review desk separates leads from missing PDFs. Record a note, exclude a candidate, identify a duplicate or reverse an exclusion. For a long volume, prepare a short evidence excerpt and page map. A complete copy can be filed for an existing verified record after strict checks and explicit confirmation.
+- **Check coverage.** Retry unfinished checks. Inspect an exact OpenAlex DOI, add Europe PMC to one eligible search or check TR Dizin for leads. Google Scholar links open a manual search. Availability and rate limits vary.
+- **Compare profiles.** Keep dated observations under your own profile links and compare paper-level records. Online checks support OpenAlex, Semantic Scholar and authorized Scopus access. Other counts can be recorded manually. Preview a saved HTML or text snapshot before confirming it. Scopus and Web of Science document evidence is distinct from a journal’s coverage in the publication year.
+- **Work with an assistant.** Prepare a scoped reading request or ask a signed-in local Codex client for a summary of counts and coverage. The app asks before sending the summary. See [Connect a local agent](docs/agent.md) for read-only access and optional reviewed updates.
+
+## Privacy and upgrades
+
+New libraries start without publications, selected profiles or identity settings. Only the demo creates fictional data. Keep each library folder outside this checkout. Back up the entire folder before upgrading, including the workbook, catalogue, PDF files, context notes and profile observations. Version 2 opens public 1.x libraries without importing other data folders. Use one app version at a time.
+
+The workbook remains authoritative for citations. The Mac app verifies the current saved evidence before opening a checked quotation. Local HTML, CSV exports, excerpts, prompts and agent responses can contain personal information. Review them before sharing. API credentials entered through the Mac app use Keychain and are available across your libraries on that Mac. Online searches and profile checks send the selected bibliographic queries or identifiers to the relevant providers. Optional AI and agent connections have separate controls. There is no background harvesting or built-in cloud sync.
 
 ## Browse saved citations
 
-**Refresh view** (⇧⌘R in the Mac app) rebuilds and opens the local browser from the saved workbook, file catalogue and search results. The last inbox scan stays in place. Use **Scan and browse** to check new files. From the command line, run `python3 citedwhere.py --library /path/to/library refresh --open`. Omit `--open` to rebuild without launching a browser.
+**Refresh view** (⇧⌘R) rebuilds the local view from the saved workbook, file catalogue and search results. **Check inbox only** scans for new files. On the command line, run `python3 citedwhere.py --library /path/to/library refresh --open`. Omit `--open` to rebuild without launching a browser. The standalone HTML view supports browsing and filtering. Use the Mac app to edit, file evidence and save readings.
 
-- **Find a work** (Shift+K outside text fields) accepts titles, author names, years, work IDs and registered DOIs. Choose a destination and use the arrow keys and Return to open a work. Viewing saved searches does not contact providers.
+- **Find a work** (⌘K in the Mac app or Shift+K in the browser) accepts titles, author names, years, work IDs and registered DOIs. Choose a destination and use the arrow keys and Return to open a work. Viewing saved searches does not contact providers.
 - **Latest additions** shows the newest recorded link date. Combine a date with a publication year to see older papers that were added recently.
 - Search for a citing work, a cited work, an evidence ID or a complete DOI. A citation must meet every condition on the same link. A filtered CSV keeps one row per citing source and lists only the matching work IDs, link dates, evidence IDs, PDF paths and saved providers.
 - **All provider histories** compares registered links with saved database observations. “Only” means no other provider reported that pair in the saved history. Imports are excluded. A missing observation does not invalidate a reference. If the history is unavailable, check the last saved search and reconcile it with your workbook.
 
-## install
+## Install from source
 
 for a source installation on macos or linux, use git and python 3.11 or later.
 
@@ -64,7 +85,7 @@ choose a new folder outside the checkout. use your publication details and add `
 .venv/bin/python citedwhere.py --library ~/my-citations open
 ```
 
-## collect and review papers
+## Collect and review papers from the command line
 
 1. put a citing pdf in your library's `inbox/` folder or use a [database search](#search-access-and-imports).
 2. run the inbox scan. the scanner gives newly copied files time to finish. if it reports a waiting file, wait about 15 seconds and scan again. open the browser's inbox view for suggested work ids and pdf pages.

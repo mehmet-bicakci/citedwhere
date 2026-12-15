@@ -17,7 +17,7 @@ trap 'rm -rf "$work"' EXIT
 export PYINSTALLER_CONFIG_DIR="$work/cache"
 python -m PyInstaller --clean --console --onedir --name citations --target-architecture arm64 \
     --exclude-module PIL --exclude-module reportlab --exclude-module charset_normalizer \
-    --paths "$PWD" --add-data "$PWD/helpers/library.html:helpers" --add-data "$PWD/README.md:." \
+    --paths "$PWD" --add-data "$PWD/helpers/library.html:helpers" --add-data "$PWD/helpers/*.js:helpers" --add-data "$PWD/helpers/workspace.css:helpers" --add-data "$PWD/README.md:." \
     --add-data "$PWD/docs:docs" --workpath "$work/build" --specpath "$work" --distpath "$work/dist" \
     mac/engine.py
 
@@ -46,7 +46,7 @@ PY
 
 swiftc -parse-as-library -O -framework SwiftUI -framework AppKit \
     -target arm64-apple-macosx14.0 -module-cache-path "$work/swift-cache" \
-    mac/App.swift -o "$contents/MacOS/citedwhere"
+    -framework WebKit -framework PDFKit -framework Security mac/App.swift mac/Workspace.swift -o "$contents/MacOS/citedwhere"
 # Keep the original bundle identifier so upgrades retain the selected library.
 cat > "$contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -58,8 +58,8 @@ cat > "$contents/Info.plist" <<'PLIST'
   <key>CFBundleIdentifier</key><string>com.github.mehmet-bicakci.citation-library</string>
   <key>CFBundleName</key><string>citedwhere</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.1</string>
-  <key>CFBundleVersion</key><string>5</string>
+  <key>CFBundleShortVersionString</key><string>2.0</string>
+  <key>CFBundleVersion</key><string>6</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>

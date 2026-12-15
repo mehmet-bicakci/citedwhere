@@ -28,9 +28,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit, unquote
 from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHandler
 
-LABELS = {"openalex": "OpenAlex", "semantic_scholar": "Semantic Scholar", "opencitations": "OpenCitations"}
+LABELS = {"openalex": "OpenAlex", "semantic_scholar": "Semantic Scholar",
+          "opencitations": "OpenCitations", "europe_pmc": "Europe PMC"}
+EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 HELD_RECEIPTS = ("downloaded", "duplicate", "duplicate_text")
-DEFAULTS = {"schema_version": 1, "sources": list(LABELS), "max_pages": 20,
+DEFAULTS = {"schema_version": 1, "sources": ["openalex", "semantic_scholar", "opencitations"], "max_pages": 20,
             "max_requests": 600, "run_seconds": 900, "request_timeout": 20,
             "max_pdfs": 25, "max_pdf_candidates": 50, "max_pdf_mb": 50, "request_interval": 1.1,
             "include_supplemental": True, "unpaywall_email": ""}
@@ -141,6 +143,9 @@ def compact_raw(provider, raw):
         return kept
     if provider == "opencitations":
         return select(raw, ("oci", "citing", "cited", "creation", "timespan", "journal_sc", "author_sc"))
+    if provider == "europe_pmc":
+        return select(raw, ("id", "source", "doi", "title", "pubYear", "authorString", "target_id",
+                            "is_authors_truncated"))
     if provider.startswith("import:"):
         return select(raw, ("title", "authors", "year", "doi", "url", "export_path", "export_sha256",
             "owner_assigned_work_id", "source_label", "not_independently_verified"))
@@ -296,12 +301,28 @@ def semantic_paper(row):
             "pdf_urls":[row["openAccessPdf"]["url"]] if row.get("openAccessPdf",{} ) and row["openAccessPdf"].get("url") else [], "raw":row}
 
 
+def pmc_id(row):
+    """Europe PMC record IDs are meaningful only with their source."""
+    if isinstance(row, dict):
+        source, native = row.get("source"), row.get("id")
+        if (isinstance(source, str) and re.fullmatch(r"[A-Z][A-Z0-9]{0,15}", source)
+                and isinstance(native, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", native)):
+            return source + ":" + native
+    return None
+
+
+def exact_doi(value):
+    value = re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", "",
+                   unquote(str(value or "").strip()).strip().lower())
+    return value if re.fullmatch(r"10\.\d{4,9}/[^\s\x00-\x1f\x7f]{1,500}", value) else ""
+
+
 class Provider:
     def __init__(self, name, client, config):
         self.name=name; self.client=client; self.config=config; self.blocked=None
         self.headers={}; self.params={}
         if name=="openalex" and os.environ.get("OPENALEX_API_KEY"):
-            self.params["api_key"]=os.environ["OPENALEX_API_KEY"]
+            self.headers["Authorization"]="Bearer "+os.environ["OPENALEX_API_KEY"]
         if name=="semantic_scholar" and os.environ.get("SEMANTIC_SCHOLAR_API_KEY"):
             self.headers["x-api-key"]=os.environ["SEMANTIC_SCHOLAR_API_KEY"]
         if name=="opencitations" and os.environ.get("OPENCITATIONS_TOKEN"):
@@ -316,6 +337,23 @@ class Provider:
             raise
 
     def resolve(self, work):
+        if self.name == "europe_pmc":
+            value = exact_doi(work.get("DOI"))
+            if not value:
+                return None
+            payload = self.get(EPMC + "/search", {"query": "DOI:" + json.dumps(value, ensure_ascii=False),
+                                                  "format": "json", "resultType": "lite", "pageSize": 10})
+            bucket = payload.get("resultList") if isinstance(payload, dict) else None
+            rows = bucket.get("result") if isinstance(bucket, dict) else None
+            if (not isinstance(rows, list) or type(payload.get("hitCount")) is not int
+                    or len(rows) != payload["hitCount"] or not all(isinstance(row, dict) for row in rows)):
+                raise SearchError("Europe PMC returned incomplete DOI results", "partial")
+            if not rows:
+                return None
+            matches = {pmc_id(row) for row in rows if exact_doi(row.get("doi")) == value}
+            if len(matches) != 1 or None in matches:
+                raise SearchError("No unique Europe PMC record matches this DOI", "needs_review")
+            return matches.pop()
         identifier=doi(work.get("DOI")); target={"title":work["Title"],"authors":work["Authors"],"year":str(work["Year"]),"doi":identifier}
         override=self.config.get("target_overrides",{}).get(work["Work_ID"],{}).get(self.name)
         if override:return override
@@ -325,12 +363,13 @@ class Provider:
             return identifier or None
         if self.name=="openalex":
             if identifier:
-                try: row=self.get("https://api.openalex.org/works/https://doi.org/"+quote(identifier,safe=""))
+                try: row=self.get("https://api.openalex.org/works/https://doi.org/"+quote(identifier,safe="/"))
                 except HTTPFailure as error:
                     if error.code==404:return None
                     raise
-                record=openalex_paper(row)
-                if doi(record["doi"])!=identifier: raise SearchError("DOI lookup returned a different work", "needs_review")
+                if not isinstance(row, dict) or not re.fullmatch(r"(?:https://openalex\.org/)?W\d+", str(row.get("id", "")), re.I):
+                    raise SearchError("OpenAlex did not supply a valid work ID", "partial")
+                if doi(row.get("doi"))!=identifier: raise SearchError("DOI lookup returned a different work", "needs_review")
                 return row["id"]
             rows=[openalex_paper(r) for r in self.get("https://api.openalex.org/works",{"search":work["Title"],"per_page":25}).get("results",[])]
         else:
@@ -354,7 +393,47 @@ class Provider:
                               "needs_review")
         return identifiers.pop()
 
+    def pmc_citations(self, identifier):
+        source, _, native = identifier.partition(":")
+        if pmc_id({"source": source, "id": native}) != identifier:
+            raise SearchError("Invalid Europe PMC target", "needs_review")
+        url = EPMC + "/" + source + "/" + quote(native, safe="") + "/citations"
+        size, expected, seen = 25, None, set()
+        for page in range(1, self.config["max_pages"] + 1):
+            payload = self.get(url, {"format": "json", "pageSize": size, "page": page})
+            request = payload.get("request") if isinstance(payload, dict) else None
+            if (pmc_id(request) != identifier or request.get("offSet") != page - 1
+                    or request.get("pageSize") != size):
+                raise SearchError("Europe PMC did not confirm the requested work and page", "partial")
+            count, bucket = payload.get("hitCount"), payload.get("citationList")
+            rows = bucket.get("citation", []) if isinstance(bucket, dict) else ([] if bucket is None and count == 0 else None)
+            if not isinstance(rows, list) or type(count) is not int or count < 0:
+                raise SearchError("Europe PMC citation list or count unavailable", "partial")
+            if expected is not None and count != expected:
+                raise SearchError("Europe PMC citation count changed during paging", "partial")
+            expected = count
+            for row in rows:
+                key = pmc_id(row)
+                if key is None or key == identifier or key in seen:
+                    continue
+                seen.add(key)
+                src, rec = key.split(":", 1)
+                # This endpoint can abbreviate bylines. Never use them for an identity merge.
+                yield {"provider_id": key, "doi": doi(row.get("doi")), "year": str(row.get("pubYear") or ""),
+                       "title": row["title"] if isinstance(row.get("title"), str) else "",
+                       "authors": row["authorString"] if isinstance(row.get("authorString"), str) else "",
+                       "url": "https://europepmc.org/article/" + src + "/" + quote(rec, safe=""),
+                       "raw": dict(row, target_id=identifier, is_authors_truncated=True), "pdf_urls": []}
+            if len(seen) != min(size * page, count) or len(rows) != min(size, count - size * (page - 1)):
+                raise SearchError("Europe PMC returned missing or repeated records", "partial")
+            if len(seen) == count:
+                return
+        raise SearchError("Europe PMC reached the configured page limit", "partial")
+
     def citations(self, identifier):
+        if self.name == "europe_pmc":
+            yield from self.pmc_citations(identifier)
+            return
         if self.name=="opencitations":
             rows=self.get("https://api.opencitations.net/index/v2/citations/doi:"+quote(identifier,safe=""))
             if not isinstance(rows,list):raise SearchError("Unexpected OpenCitations response shape","partial")
@@ -491,6 +570,9 @@ class Store:
         self.db.execute("INSERT OR REPLACE INTO aliases VALUES(?,?)",(old_id,new_id))
 
     def add(self,paper,work_id,provider,stamp):
+        if provider == "europe_pmc" and paper.get("raw", {}).get("is_authors_truncated"):
+            # Keep the provider's abbreviated string in observations, never as a canonical byline.
+            paper = dict(paper, authors="")
         existing=None
         if paper["doi"]:existing=self.db.execute("SELECT * FROM candidates WHERE doi=?",(doi(paper["doi"]),)).fetchone()
         if paper["provider_id"]:
@@ -586,17 +668,41 @@ def filename(paper):
     return stem+".pdf"
 
 
+def accepted_targets(root, entry, tables):
+    """Only skip a held excerpt for the current, fully reviewed set of links."""
+    accepted = entry.get("accepted_links")
+    if not isinstance(accepted, dict) or not accepted:
+        return set()
+    links = {lid: link for lid, link in tables["Citation Links"].items()
+             if link["Citer_ID"] == entry.get("citer_id")}
+    if set(links) != set(accepted) or not all(
+            link.get("Verification") in ("Publisher verified", "Institution verified")
+            and accepted[lid] and link.get("Primary_Evidence_ID") == accepted[lid]
+            for lid, link in links.items()):
+        return set()
+    for relative in entry["paths"]:
+        path = (root / relative).resolve()
+        if (path.is_relative_to((root / "pdfs").resolve()) and path.is_file()
+                and sha256(path.read_bytes()).hexdigest() == entry["sha256"]):
+            return {link["Cited_Work_ID"] for link in links.values()}
+    return set()
+
+
 def download_pdfs(root,store,client,config,tables,manifest,fingerprints):
     ambiguous = ambiguous_candidates(store)
     count=0;attempts=0;checked=0
     knownhashes = {}
     fullids = set()
+    accepted = {}
+    excerpt_hashes = {entry["sha256"] for entry in manifest["files"] if entry["kind"] == "excerpt"}
     for entry in manifest["files"]:
         held = next((path for path in entry["paths"] if (root / path).is_file()), None)
         if held:
             knownhashes[entry["sha256"]] = held
             if entry["kind"] == "full_text":
                 fullids.add(entry.get("citer_id"))
+            elif entry["kind"] == "excerpt" and entry.get("citer_id"):
+                accepted.setdefault(entry["citer_id"], set()).update(accepted_targets(root, entry, tables))
     for path in (root/"inbox").rglob("*.pdf"):
         knownhashes.setdefault(sha256(path.read_bytes()).hexdigest(),path.relative_to(root).as_posix())
     rows=store.db.execute("SELECT * FROM candidates WHERE id NOT IN (SELECT old_id FROM aliases)").fetchall()
@@ -609,15 +715,23 @@ def download_pdfs(root,store,client,config,tables,manifest,fingerprints):
         paper=dict(row);known=known_citer(paper,tables,ambiguous)
         if known in fullids:continue
         targets={r[0] for r in store.db.execute("SELECT DISTINCT work_id FROM observations WHERE candidate_id=?",(row["id"],))}
+        if config.get("work_ids"):
+            targets &= set(config["work_ids"])
+            if not targets:
+                continue
         excluded={r[0] for r in store.db.execute("SELECT work_id FROM dispositions WHERE candidate_id=? AND status='excluded'",(row["id"],))}
         if targets and targets<=excluded:continue
+        if known and targets and targets - excluded <= accepted.get(known, set()):
+            continue
         receipts = [
             dict(receipt) for receipt in store.db.execute(
                 "SELECT path, sha256, status FROM pdfs WHERE candidate_id=? AND status IN (?,?,?)",
                 (row["id"], *HELD_RECEIPTS),
             )
         ]
-        if any((root / receipt["path"]).is_file() for receipt in receipts):
+        if any((root / receipt["path"]).is_file()
+               and not (str(receipt["path"]).startswith("pdfs/") and receipt["sha256"] in excerpt_hashes)
+               for receipt in receipts):
             continue
         # A search index may describe the journal article while its downloaded
         # bytes identify the reviewed repository copy now held under pdfs/.
@@ -657,6 +771,35 @@ def download_pdfs(root,store,client,config,tables,manifest,fingerprints):
     return count,attempts
 
 
+def retryable(check):
+    status = check["status"]
+    return (status in {"partial", "error", "not_attempted"}
+            or status == "blocked" and "429" in (check["message"] or ""))
+
+
+def latest_provider_run(db):
+    return db.execute("""
+        SELECT * FROM runs
+        WHERE id NOT IN (SELECT run_id FROM imports WHERE run_id IS NOT NULL)
+        ORDER BY id DESC LIMIT 1
+    """).fetchone()
+
+
+def series_coverage(db, run_id):
+    """Keep actual attempts immutable. Carry the last check per pair through explicit retries."""
+    cursor, checks = run_id, {}
+    while cursor:
+        for row in db.execute("SELECT * FROM coverage WHERE run_id=?", (cursor,)):
+            checks.setdefault((row["provider"], row["work_id"]),
+                              dict(row, run_id=run_id, checked_run_id=cursor, retryable=retryable(row)))
+        run = db.execute("SELECT summary FROM runs WHERE id=?", (cursor,)).fetchone()
+        parent = json.loads(run["summary"] or "{}").get("retry_from") if run else None
+        if type(parent) is not int or not 0 < parent < cursor:
+            break
+        cursor = parent
+    return [checks[key] for key in sorted(checks)]
+
+
 def export(root,store,tables,manifest,fingerprints=None):
     runs=[]
     for r in store.db.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 52"):
@@ -664,20 +807,17 @@ def export(root,store,tables,manifest,fingerprints=None):
     latest = runs[0] if runs else {}
     # Keep the CLI activity receipt, but get provider coverage independently of
     # the 52-entry history window. Only file imports have an imports row.
-    search = store.db.execute("""
-        SELECT * FROM runs
-        WHERE id NOT IN (SELECT run_id FROM imports WHERE run_id IS NOT NULL)
-        ORDER BY id DESC LIMIT 1
-    """).fetchone()
+    search = latest_provider_run(store.db)
     latest_search = dict(search) if search else {}
     if latest_search:
         latest_search["summary"] = json.loads(latest_search["summary"] or "{}")
-    coverage = [dict(row) for row in store.db.execute(
-        "SELECT * FROM coverage WHERE run_id=? ORDER BY provider,work_id",
-        (latest_search.get("id"),))]
+    coverage = series_coverage(store.db, latest_search.get("id"))
     providers=[]
     for source,label in LABELS.items():
         rows=[r for r in coverage if r["provider"]==source]
+        if source == "europe_pmc" and not rows and not store.db.execute(
+                "SELECT 1 FROM observations WHERE provider=? LIMIT 1", (source,)).fetchone():
+            continue
         statuses={r["status"] for r in rows}
         status="not_run" if not rows else "complete" if statuses<={"complete","not_found","unsupported"} else "partial"
         providers.append({"id":source,"label":label,"status":status,"message":"; ".join(dict.fromkeys(r["message"] for r in rows if r["message"]))})
@@ -728,13 +868,46 @@ def provider_order(db, source, works):
         SELECT work_id, MAX(run_id) FROM coverage
         WHERE provider = ? AND message NOT LIKE '%provider paused for this run%'
           AND message NOT LIKE 'Configured run budget reached%'
-          AND status <> 'unsupported' AND message NOT LIKE 'Non-DOI presentation requires%'
+          AND status NOT IN ('unsupported','not_attempted') AND message NOT LIKE 'Non-DOI presentation requires%'
         GROUP BY work_id
     """, (source,)))
     return sorted(works, key=lambda work: attempts.get(work["Work_ID"], -1))
 
 
-def run(root,config,client=None):
+def target_key(work, source, override):
+    identity = [work["DOI"], work["Title"], work["Authors"], work["Year"],
+                work.get("Output_Type"), override]
+    if source in ("openalex", "semantic_scholar") and not doi(work["DOI"]) and not override:
+        identity.append("complete-byline-v1")
+    return sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
+
+
+def save_target(db, source, key, fingerprint, identifier, stamp):
+    db.execute("""INSERT INTO targets VALUES(?,?,?,?,?)
+        ON CONFLICT(provider,work_id) DO UPDATE SET fingerprint=excluded.fingerprint,
+        identifier=excluded.identifier, checked=excluded.checked""", (source, key, fingerprint, identifier, stamp))
+    db.commit()
+
+
+def search_plan(db, config, works, digest, retry_from):
+    sources = list(dict.fromkeys(config["sources"]))
+    if not sources or set(sources) - LABELS.keys():
+        raise SearchError("Unknown or empty provider selection")
+    planned = {(source, work["Work_ID"]) for source in sources for work in works}
+    if retry_from is not None:
+        latest = latest_provider_run(db)
+        if type(retry_from) is not int or not latest or latest["id"] != retry_from:
+            raise SearchError("The search changed. Refresh the view before retrying.")
+        if json.loads(latest["summary"] or "{}").get("workbook") != digest:
+            raise SearchError("Run a fresh search to establish coverage for this workbook.")
+        planned &= {(row["provider"], row["work_id"]) for row in series_coverage(db, retry_from) if retryable(row)}
+        if not planned:
+            raise SearchError("No unfinished checks are eligible in this selection.")
+    active = {provider for provider, _ in planned}
+    return [s for s in sources if s in active], planned
+
+
+def run(root,config,client=None, *, retry_from=None):
     tables,manifest,fingerprints=load_sources(root);check_sources(root,fingerprints)
     unknown=set(config.get("work_ids",[]))-set(tables["My Works"])
     if unknown:raise SearchError("Unknown Work_ID: "+", ".join(sorted(unknown)))
@@ -748,51 +921,72 @@ def run(root,config,client=None):
     client = client or Client(config)
     with run_lock(root):
         store=Store(root/"catalog/search.sqlite3")
-        stamp=now();rid=store.db.execute("INSERT INTO runs(started,status,summary) VALUES(?, 'running','{}')",(stamp,)).lastrowid;store.db.commit()
-        count_before=store.db.execute("SELECT COUNT(*) FROM candidates").fetchone()[0]
-        errors=0;observations=0
+        rid = None
         try:
-            for source in config["sources"]:
+            sources, planned = search_plan(store.db, config, works, fingerprints[0], retry_from)
+            check_sources(root, fingerprints)
+            summary = {"workbook": fingerprints[0], "sources": sources, "targets": len({w for _, w in planned}),
+                       "planned_checks": len(planned), "retry_from": retry_from}
+            with store.db:
+                rid = store.db.execute("INSERT INTO runs(started,status,summary) VALUES(?, 'running',?)",
+                                       (now(), json.dumps(summary))).lastrowid
+                store.db.executemany("INSERT INTO coverage VALUES(?,?,?,'not_attempted',0,'Check did not start')",
+                                     [(rid, provider, key) for provider, key in sorted(planned)])
+            count_before=store.db.execute("SELECT COUNT(*) FROM candidates").fetchone()[0]
+            observations=0
+            for source in sources:
                 provider=Provider(source,client,config)
                 for work in provider_order(store.db, source, works):
+                    if (source, work["Work_ID"]) not in planned:
+                        continue
                     print(f"Searching {LABELS[source]} · {work['Work_ID']}…",file=sys.stderr,flush=True)
                     count=0;status="complete";message=""
                     try:
                         if provider.blocked:raise SearchError(provider.blocked,"blocked")
                         check_sources(root,fingerprints)
                         override = config.get("target_overrides", {}).get(work["Work_ID"], {}).get(source)
-                        identity = [work["DOI"], work["Title"], work["Authors"], work["Year"],
-                                    work.get("Output_Type"), override]
-                        if source in ("openalex", "semantic_scholar") and not doi(work["DOI"]) and not override:
-                            identity.append("complete-byline-v1")
-                        fingerprint=sha256(json.dumps(identity,ensure_ascii=False).encode()).hexdigest()
+                        fingerprint = target_key(work, source, override)
                         cached=store.db.execute("SELECT * FROM targets WHERE provider=? AND work_id=?",(source,work["Work_ID"])).fetchone()
-                        fresh=cached and (datetime.now(timezone.utc)-datetime.fromisoformat(cached["checked"])).total_seconds()<30*86400
+                        lifetime = 90 if source == "openalex" and cached and not cached["identifier"] else 30
+                        fresh=cached and (datetime.now(timezone.utc)-datetime.fromisoformat(cached["checked"])).total_seconds()<lifetime*86400
                         use_cache=fresh and cached["fingerprint"]==fingerprint
                         identifier=cached["identifier"] if use_cache else provider.resolve(work)
                         if not identifier:
-                            status="unsupported" if source=="opencitations" and not doi(work["DOI"]) else "not_found"
+                            status="unsupported" if source in ("opencitations", "europe_pmc") and not doi(work["DOI"]) else "not_found"
                             message="No DOI; this provider requires a DOI" if status=="unsupported" else "Target not found with corroborated identity; no claim of zero citations"
+                            if source == "openalex" and doi(work["DOI"]) and not override:
+                                if not use_cache:
+                                    save_target(store.db, source, work["Work_ID"], fingerprint, "", now())
+                                message = "Exact DOI returned HTTP 404. Retry in 90 days or use Check exact DOI."
                         else:
-                            checked=cached["checked"] if use_cache else now()
-                            store.db.execute("INSERT INTO targets VALUES(?,?,?,?,?) ON CONFLICT(provider,work_id) DO UPDATE SET fingerprint=excluded.fingerprint,identifier=excluded.identifier,checked=excluded.checked",(source,work["Work_ID"],fingerprint,identifier,checked));store.db.commit()
+                            if not use_cache:
+                                save_target(store.db, source, work["Work_ID"], fingerprint, identifier, now())
                             for paper in provider.citations(identifier):
                                 paper=crossref(client,paper);check_sources(root,fingerprints)
                                 store.add(paper,work["Work_ID"],source,now());count+=1;observations+=1
                     except SearchError as error:
-                        status=error.status;message=str(error);errors+=1
-                    store.db.execute("INSERT INTO coverage VALUES(?,?,?,?,?,?)",(rid,source,work["Work_ID"],status,count,message));store.db.commit()
+                        status=error.status;message=str(error)
+                    except (KeyError, AttributeError, TypeError, ValueError):
+                        status="partial";message="Provider returned incomplete metadata. Check the saved leads before retrying."
+                    store.db.execute("INSERT OR REPLACE INTO coverage VALUES(?,?,?,?,?,?)",(rid,source,work["Work_ID"],status,count,message));store.db.commit()
                     print(f"  {status}: {count} source-reported links"+(f" · {message}" if message else ""),file=sys.stderr,flush=True)
             downloaded=attempted=0
-            if config["max_pdfs"]>0:
+            if retry_from is None and config["max_pdfs"]>0:
                 downloaded,attempted=download_pdfs(root,store,client,config,tables,manifest,fingerprints)
-            summary={"new_candidates":store.db.execute("SELECT COUNT(*) FROM candidates").fetchone()[0]-count_before,"source_observations":observations,"pdfs_downloaded":downloaded,"pdf_candidates_attempted":attempted,"coverage_errors":errors,"requests":client.calls,"targets":len(works),"sources":config["sources"]}
+            coverage = series_coverage(store.db, rid)
+            errors = sum(check["status"] not in ("complete", "unsupported", "not_found") for check in coverage)
+            summary["targets"] = len({row["work_id"] for row in coverage})
+            summary.update(new_candidates=store.db.execute("SELECT COUNT(*) FROM candidates").fetchone()[0]-count_before,
+                           source_observations=observations, pdfs_downloaded=downloaded,
+                           pdf_candidates_attempted=attempted, coverage_errors=errors, requests=client.calls)
             check_sources(root,fingerprints)
             status="partial" if errors else "complete"
             store.db.execute("UPDATE runs SET completed=?,status=?,summary=? WHERE id=?",(now(),status,json.dumps(summary),rid));store.db.commit()
             data=export(root,store,tables,manifest,fingerprints)
             return data,1 if errors else 0
         except BaseException:
+            if rid is None:
+                raise
             store.db.execute("UPDATE runs SET completed=?,status=? WHERE id=?",(now(),"interrupted",rid));store.db.commit()
             export(root,store,tables,manifest,fingerprints)
             raise
@@ -914,7 +1108,7 @@ def compact(root):
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root",type=Path,default=Path(__file__).resolve().parent.parent)
-    parser.add_argument("--sources",help="Comma-separated openalex,semantic_scholar,opencitations")
+    parser.add_argument("--sources",help="Comma-separated openalex,semantic_scholar,opencitations and optional europe_pmc")
     parser.add_argument("--work-id",action="append",default=[])
     parser.add_argument("--max-pdfs",type=int,help="Maximum number of new PDFs to save")
     parser.add_argument("--max-pdf-candidates",type=int,help="Maximum number of papers to check for PDF downloads")

@@ -13,9 +13,20 @@ sys.modules["validate_citation_tracker"] = validate_citation_tracker
 from helpers import intake
 
 sys.modules["intake"] = intake
-from helpers import harvest, library
+from helpers import harvest
+sys.modules["harvest"] = harvest
+from helpers import library
+sys.modules["library"] = library
 from examples import prepare_demo
 import citation_library
+from helpers import contexts, review, profiles, discovery
+
+for module in (contexts, review, profiles, discovery):
+    sys.modules[module.__name__.rsplit(".", 1)[-1]] = module
+from helpers import agent, desktop
+
+sys.modules["agent"] = agent
+sys.modules["desktop"] = desktop
 
 
 def main():

@@ -298,7 +298,7 @@ def discovery_history(searches, links):
             or not isinstance(searches.get("candidates"), list)):
         return None
 
-    providers = {"openalex", "semantic_scholar", "opencitations"}
+    providers = {"openalex", "semantic_scholar", "opencitations", "europe_pmc"}
     checked = {r["provider"] for r in searches.get("coverage", [])
                if isinstance(r, dict) and r.get("run_id") == latest["id"]
                and isinstance(r.get("work_id"), str) and r["work_id"]
@@ -373,7 +373,7 @@ def library_data(root):
                 "action": link["Next_Action"], "evidence": evidence,
             })
         files = [
-            {"kind": entry["kind"], "format": entry.get("format", ""),
+            {"kind": entry["kind"], "format": entry.get("format", ""), "sha256": entry["sha256"],
              "paths": entry["paths"], "notes": entry.get("notes", "")}
             for entry in manifest["files"] if entry.get("citer_id") == citer["Citer_ID"]
         ]
@@ -421,18 +421,28 @@ def library_data(root):
     }
 
 
-def refresh(root):
+def refresh(root, *, for_desktop=False):
     root = external_library(root)
     before = sha256((root / "citation_tracker.xlsx").read_bytes()).hexdigest()
     manifest_before = sha256((root / "catalog/pdf_files.json").read_bytes()).hexdigest()
     search_path = root / "catalog/search_results.json"
     search_before = sha256(search_path.read_bytes()).hexdigest() if search_path.exists() else ""
     data = library_data(root)
+    import contexts
+    import profiles
+    import review
+    import discovery
+    data["contexts"] = contexts.snapshot(root, data)
+    data["profiles"] = profiles.snapshot(root, data)
+    data["review"] = review.snapshot(root, data)
+    data["discoveryTools"] = discovery.snapshot(root, data)
     search_after = sha256(search_path.read_bytes()).hexdigest() if search_path.exists() else ""
     if before != sha256((root / "citation_tracker.xlsx").read_bytes()).hexdigest() or manifest_before != sha256((root / "catalog/pdf_files.json").read_bytes()).hexdigest() or search_before != search_after:
         raise ValueError("The workbook, catalogue or search results changed during refresh. Run the refresh again.")
     data["notion"] = notion_data(root, before, manifest_before, search_before, data["search_data"])
     source_records = data.pop("_source_records")
+    if for_desktop:
+        data["sheets"] = source_records
     snapshot = {
         "schema_version": 1,
         "generated": data["generated"],
@@ -450,11 +460,27 @@ def refresh(root):
     if template.count("__LIBRARY_DATA__") != 1:
         raise ValueError("The library template must contain one data placeholder.")
     embedded = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    scripts = []
+    for name in ("workspace", "contexts", "profiles", "review", "discovery"):
+        js = helper.with_name(name + ".js").read_text(encoding="utf-8")
+        if "</script" in js.lower():
+            raise ValueError(f"Unescaped script end in {name}")
+        scripts.append(f"<script>\n{js}\n</script>")
+    # Insert untrusted data last so tokens inside titles or notes stay inert.
+    template = template.replace("__WORKSPACE_CSS__", helper.with_name("workspace.css").read_text(encoding="utf-8"))
+    template = template.replace("__WORKSPACE_SCRIPTS__", "\n".join(scripts))
     html = template.replace("__LIBRARY_DATA__", embedded)
+    if for_desktop:
+        # Keep the more detailed workbook preview out of the standalone view.
+        data.pop("sheets")
+        standalone = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
+        disk_html = template.replace("__LIBRARY_DATA__", standalone)
+    else:
+        disk_html = html
     target = root / "Library.html"
     with tempfile.NamedTemporaryFile("w", dir=root, prefix="library-refresh-", suffix=".tmp", encoding="utf-8", delete=False) as stream:
         temporary = Path(stream.name)
-        stream.write(html)
+        stream.write(disk_html)
     try:
         os.replace(temporary, target)
         if hasattr(os, "chflags"):
@@ -471,7 +497,7 @@ def refresh(root):
         os.replace(temporary_snapshot, snapshot_path)
     finally:
         temporary_snapshot.unlink(missing_ok=True)
-    return target
+    return html if for_desktop else target
 
 
 def main():

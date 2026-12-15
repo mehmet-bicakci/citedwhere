@@ -1,0 +1,55 @@
+/* CitedWhere • shared desktop and offline surfaces */
+:root{--ink:#221f20;--muted:#665f60;--paper:#f7f5ef;--green:#713645;--wash:#f1e7e9;--rule:#ded9d1;--warm:#f6ead4}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #ae7540;outline-offset:3px}
+.rail{background:#242521;color:#f8f6ee;border:none;padding:26px 15px}
+.owner{font:26px Georgia,serif;letter-spacing:-.7px;margin:2px 9px 23px}
+.owner:before{content:"“";display:inline-grid;place-content:center;float:left;background:#f4efe4;color:var(--green);font:32px/1 Georgia,serif;width:34px;height:30px;padding:7px 0 0;margin:3px 11px 0 0;border-radius:10px}
+.owner span{color:#ccc7bc;letter-spacing:0;font:12px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.rail h2{color:#cdc5b9;text-transform:uppercase;letter-spacing:1.55px}
+.rail .soft,.rail a{color:#e8e4da;background:transparent;border-color:#575753;text-align:left}
+.rail .nav,.rail .work{font-size:14px;gap:10px}
+.rail .work{font-size:13px}.work span{min-width:0;overflow-wrap:anywhere}
+.rail .nav:hover,.rail .work:hover,.rail .soft:hover{background:#383832}
+.rail .nav.active,.rail .work.active{background:#563943;box-shadow:inset 3px 0 #e7b6ac}
+#find-work{width:100%;margin-bottom:6px}
+#views{margin:8px 0;border-top:1px solid #42433c;padding-top:8px}
+header{flex-wrap:wrap;align-items:center;margin-bottom:18px}
+h1{font:normal clamp(30px,3.8vw,45px)/1.08 Georgia,serif;letter-spacing:-1.35px}
+header>div:first-child:before{content:"CITEDWHERE   /   LIBRARY";display:block;color:var(--green);letter-spacing:2px;font-size:10px;font-weight:650;margin-bottom:8px}
+h2,h3,h4{overflow-wrap:anywhere}
+button,input,textarea,select{max-width:100%}textarea{font:inherit}
+button{overflow-wrap:anywhere}button:disabled{opacity:.6;cursor:default}
+.primary,.soft,.tools button{font-size:13px;font-weight:550}
+.soft:hover{background:var(--wash)}.primary:hover{background:#5b2b38}
+#cw-tools:not(:empty){margin:0 0 18px}
+.cw-metrics,.cw-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.cw-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cw-tile,.cw-panel{background:white;border:1px solid var(--rule);border-radius:13px;padding:19px;text-align:left;min-width:0}
+.cw-tile{display:flex;flex-direction:column;justify-content:space-between;gap:8px;font-size:14px;font-weight:600;line-height:1.3}
+.cw-tile:hover,.cw-bar:hover{border-color:var(--green);background:#fffafa}
+.cw-tile:first-child{background:var(--wash);border-color:#e0c7ca;color:var(--green)}
+.cw-tile strong{font:normal clamp(28px,3.35vw,46px)/1.2 Georgia,serif;letter-spacing:-1.5px}
+.cw-tile small{font-size:12px;font-weight:400;color:var(--muted)}
+.cw-panel{margin:0 0 15px;overflow-wrap:anywhere}
+.cw-panel>h2{font-size:17px;margin:0 0 11px}
+.cw-panel p{font-size:14px}.cw-panel h3{margin:16px 0 3px;font-size:15px}
+.cw-panel h3+p{margin-top:5px}
+.cw-bar{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 40px;align-items:center;gap:12px;font-size:13px;border:0;border-bottom:1px solid #eeeae2;padding:11px 2px;background:none;width:100%;text-align:left}
+.cw-bar:last-child{border:0}.cw-bar strong{text-align:right;font-size:15px;font-variant-numeric:tabular-nums}
+.cw-track{height:8px;background:#efece8;border-radius:7px;overflow:hidden}.cw-track span{height:100%;display:block;background:#824453;border-radius:7px}
+.cw-grid .cw-panel:nth-child(2) .cw-track span{background:#467266}
+.cw-steps{display:flex;flex-wrap:wrap;gap:7px;margin:15px 0}
+.cw-metrics+.cw-panel{margin-top:16px}
+.cw-sheet{overflow:auto;max-height:62vh;margin-top:16px}
+.cw-sheet table{min-width:100%;font-size:13px;border-collapse:separate;border-spacing:0}
+.cw-sheet td,.cw-sheet th{min-width:115px;max-width:350px;overflow-wrap:anywhere;vertical-align:top;padding:9px 12px;border:1px solid var(--rule)}
+.cw-sheet th{position:sticky;top:0;background:#f2eee8}
+.cw-sheet tr:nth-child(even){background:var(--paper)}
+#cw-notice{position:fixed;bottom:22px;right:22px;background:#242521;color:white;max-width:min(470px,90vw);border-radius:9px;padding:15px 18px;box-shadow:0 5px 16px #2222;z-index:10;overflow-wrap:anywhere}
+#results,dialog{overflow-wrap:anywhere}
+dialog{max-width:min(780px,94vw);max-height:90vh;overflow:auto}
+@media(min-width:701px) and (max-width:1100px){.main{padding:27px 24px}.cw-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:850px){.cw-grid{display:block}.cw-panel,.cw-tile{padding:14px}.rail .nav,.rail .work{font-size:13px}.cw-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+@media(max-width:700px){.rail.show{padding:20px;max-height:72vh}.cw-bar{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 32px}.summary{flex-wrap:wrap}.main{padding:20px 14px}.record .actions{min-width:0;flex-wrap:wrap}}
+@media print{.rail,.tools,button,#cw-notice,.mobile-nav,.filters,.search,#cw-tools{display:none!important}.cw-tile,.cw-bar{display:grid!important}body,.main{background:white;max-width:none}.cw-panel,.record{break-inside:avoid}header>div:first-child:before{content:"CITEDWHERE"}}

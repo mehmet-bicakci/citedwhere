@@ -311,7 +311,7 @@ def reviewed_links(value, works, page_count):
     return links
 
 
-def apply_review(root, review_path):
+def apply_review(root, review_path, *, expected_hash=None, expected_sources=None, keep_inbox=False):
     review = read_json(review_path)
     if not isinstance(review, dict):
         raise ValueError("a review must be a JSON object")
@@ -320,6 +320,8 @@ def apply_review(root, review_path):
     if not safe_inbox_file(root, pdf):
         raise ValueError("pdf must be a regular file in the inbox")
     pdf_hash = digest(pdf)
+    if expected_hash is not None and pdf_hash != expected_hash:
+        raise ValueError("the reviewed inbox PDF changed. Scan and check it again")
     reader = PdfReader(pdf)
     if reader.is_encrypted:
         raise ValueError("unlock the PDF before applying a review")
@@ -336,7 +338,11 @@ def apply_review(root, review_path):
     tier = review.get("verification")
     if kind not in {"full_text", "excerpt"} or tier not in REVIEW_TIERS:
         raise ValueError("choose full_text or excerpt and a supported verification tier")
+    if kind == "full_text" and (reader.metadata or {}).get("/CitedWhereExcerpt"):
+        raise ValueError("a prepared evidence excerpt cannot be filed as a full text")
     before, book, catalogue = read_state(root)
+    if expected_sources is not None and before != expected_sources:
+        raise ValueError("the workbook or catalogue changed. Check the latest records before filing")
     links = reviewed_links(review.get("links"), table_rows(book, "My Works"), pages)
     citing = table_rows(book, "Citing Works")
     existing = find_citer(book, citing, title, authors, year, doi)
@@ -449,7 +455,7 @@ def apply_review(root, review_path):
             "date": date, "event": "pdf inbox intake", "citer_id": citer, "source_sha256": pdf_hash,
             "new_links": created, "verification_upgrades": upgraded, "evidence_refreshes": refreshed,
         }, [(staged_pdf, target) for _, target in files],
-            [{"path": relative_pdf, "sha256": pdf_hash}])
+            [] if keep_inbox else [{"path": relative_pdf, "sha256": pdf_hash}])
     if (root / "catalog/search.sqlite3").exists() and run_helper(root, "harvest", "--reconcile"):
         print("the update was filed. run reconcile to refresh the search results.", file=sys.stderr)
     run_helper(root, "intake", "--scan", "--quiet")
@@ -476,6 +482,10 @@ def main():
     view.add_argument("--open", action="store_true", help="open the refreshed view in your browser")
     for name in ("open", "scan", "search", "validate", "reconcile", "recover"):
         commands.add_parser(name)
+    commands.add_parser("desktop", help="handle one local desktop request on stdin")
+    mcp = commands.add_parser("mcp", help="run the local agent connection on stdio")
+    mcp.add_argument("--diagnose", action="store_true", help="check the local read and update toolsets")
+    mcp.add_argument("--updates", action="store_true", help="enable reviewed actions in this session")
     args = parser.parse_args()
     root = args.library.expanduser().resolve()
     try:
@@ -485,6 +495,15 @@ def main():
             init(args.folder.expanduser().resolve())
         elif not (root / BOOK).is_file():
             raise ValueError("no citedwhere library at this location. initialize it or set --library")
+        elif args.command == "desktop":
+            import desktop
+            return desktop.main(root)
+        elif args.command == "mcp":
+            import agent
+            if args.diagnose:
+                print(agent.diagnose(root)["message"])
+                return 0
+            return agent.serve(root, updates=args.updates)
         elif args.command == "add-work":
             add_work(root, args)
         elif args.command == "apply":

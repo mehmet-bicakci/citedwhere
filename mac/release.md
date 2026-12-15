@@ -1,18 +1,18 @@
-## CitedWhere 1.1
+## CitedWhere 2.0
 
-Find a work by title, author, year, ID or DOI. Use **Latest additions** to see recently recorded citations, including papers published in earlier years.
+Follow a reference into the citing paper. Check the original passage, compare how different authors use your work and save examples for a research statement.
 
-- **Refresh view** (⇧⌘R) rebuilds the local browser without checking the inbox or contacting citation indexes.
-- **Find a work** (Shift+K in the browser) opens citations or saved search results for a publication.
-- **Discovery gaps** compares registered citations with saved provider results. Filter by provider, then review the evidence for each link.
-- Searches, evidence details and CSV exports keep links separate when a paper cites multiple tracked works.
+- Browse an integrated Mac workspace with a PDF reader, an interactive overview, a workbook viewer and a review desk.
+- File one or more verified citations from an inbox form. Create evidence excerpts with a page map.
+- Find possible citation passages, review their meaning and compare up to three passages. The impact shortlist keeps the limits and source locator with each example.
+- Add your own profiles and track dated observations separately from library counts. New libraries start empty.
+- Check discovery gaps, retry incomplete searches and use optional Europe PMC or TR Dizin checks.
+- Connect a local agent in read-only mode or enable reviewed updates separately.
 
-## Install on an Apple silicon Mac
+### Installation
 
-Requires macOS 14 or later. Download `citedwhere-v1.1-macos-arm64.zip` from **Assets**, unzip it and move `citedwhere.app` to Applications. The app includes Python. A SHA-256 checksum is provided alongside the ZIP.
+Choose `citedwhere-v2.0-macos-arm64.zip` below. A SHA-256 checksum accompanies the archive. Requires an Apple silicon Mac with macOS 14 or later. Python is bundled. The app is ad hoc signed without Apple notarization, so macOS may block the first launch.
 
-Existing users can reopen the same public-edition library folder. First-time users can choose **Try the demo** to follow a fictional citation to its reference on page 2.
+Back up your public-edition library folder before upgrading. Choose **Open library** to reuse it, or try the separate fictional demo. A provider result is a lead. Check the actual paper before confirming a new citation or describing its impact.
 
-This build is ad hoc signed and has not been notarized by Apple. macOS may block the first launch.
-
-[Usage guide](https://github.com/mehmet-bicakci/citedwhere/tree/v1.1#get-started)
+[Getting started](https://github.com/mehmet-bicakci/citedwhere/tree/v2.0#get-started) · [Report an issue](https://github.com/mehmet-bicakci/citedwhere/issues)

@@ -5,28 +5,42 @@ import UniformTypeIdentifiers
 @main
 struct Citedwhere: App {
     var body: some Scene {
-        Window("citedwhere", id: "library") {
+        Window("CitedWhere", id: "library") {
             LibraryView()
-                .frame(minWidth: 620, minHeight: 470)
+                .frame(minWidth: 770, minHeight: 550)
         }
-        .defaultSize(width: 710, height: 525)
+        .defaultSize(width: 1140, height: 770)
     }
 }
 
-private struct CommandResult: Sendable {
+struct CommandResult: Sendable {
     let code: Int32
     let message: String
 
-    static func run(_ arguments: [String]) -> CommandResult {
+    static func run(_ arguments: [String], input: Data? = nil, credentials: Bool = false) -> CommandResult {
         let engine = Bundle.main.resourceURL!.appendingPathComponent("engine/citations")
         let task = Process()
         task.executableURL = engine
         task.arguments = arguments
         let output = Pipe()
         task.standardOutput = output
-        task.standardError = output
+        // The desktop protocol uses only stdout. Keep diagnostics separate from JSON.
+        task.standardError = input == nil ? output : FileHandle.nullDevice
+        let request = Pipe()
+        if input != nil { task.standardInput = request }
+        if credentials || arguments.last == "search" {
+            task.environment = ProviderKeys.environment()
+        }
         do {
             try task.run()
+            if let input {
+                let writer = request.fileHandleForWriting
+                _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+                DispatchQueue.global().async {
+                    defer { try? writer.close() }
+                    try? writer.write(contentsOf: input)
+                }
+            }
             let data = output.fileHandleForReading.readDataToEndOfFile()
             task.waitUntilExit()
             return CommandResult(code: task.terminationStatus,
@@ -45,10 +59,65 @@ private struct LibraryView: View {
     @State private var failed = false
     @State private var addingWork = false
     @State private var review: URL?
+    @StateObject private var workspace = Workspace()
+    @State private var initialLaunch = true
     private var root: URL { URL(fileURLWithPath: folder, isDirectory: true) }
     private let green = Color(red: 0.13, green: 0.38, blue: 0.31)
 
     var body: some View {
+        VStack(spacing: 0) {
+            if workspace.isOpen {
+                HStack(spacing: 14) {
+                    Menu("Library") {
+                        Button("Library manager…") { workspace.close() }
+                        Button("Show folder in Finder") { NSWorkspace.shared.open(root) }
+                        Button("Open workbook in spreadsheet app") { workspace.openWorkbook() }
+                        Divider()
+                        Button("Apply a review file…") { chooseReview() }
+                        Button("Manage API keys…") { ProviderKeys.manage() }
+                        Button("Connect a local agent…") { workspace.showAgent() }
+                    }.fixedSize()
+                    Text(root.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        .font(.headline).help(folder)
+                    Spacer()
+                    if busy || workspace.busy {
+                        ProgressView().controlSize(.small)
+                        Text(busy ? status : workspace.progress).font(.callout).lineLimit(1)
+                    }
+                    Button("Add publication", systemImage: "plus") { addingWork = true }
+                }.padding(.horizontal, 16).padding(.vertical, 9)
+                    .disabled(busy || workspace.busy)
+                Divider()
+                LibraryBrowser(web: workspace.web)
+                    .disabled(busy)
+            } else {
+                launcher
+                    .frame(maxWidth: 820)
+                    .disabled(workspace.busy || busy)
+                if workspace.busy {
+                    ProgressView(workspace.progress).padding()
+                }
+            }
+        }
+        .onAppear {
+            guard initialLaunch else { return }
+            initialLaunch = false
+            if !folder.isEmpty { workspace.open(root) }
+        }
+        .sheet(isPresented: $addingWork) {
+            PublicationForm { args in run(args, "Adding publication") }
+        }
+        .alert("File this reviewed paper?", isPresented: Binding(
+            get: { review != nil }, set: { if !$0 { review = nil } }
+        ), presenting: review) { url in
+            Button("Apply review") { run(["apply", url.path], "Filing paper") }
+            Button("Cancel", role: .cancel) {}
+        } message: { url in
+            Text("Use \(url.lastPathComponent) to update the workbook and file the inbox PDF after checking its references.")
+        }
+    }
+
+    private var launcher: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 14) {
                 Image(nsImage: NSApplication.shared.applicationIconImage)
@@ -56,15 +125,15 @@ private struct LibraryView: View {
                     .frame(width: 56, height: 56)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("citedwhere").font(.largeTitle.bold())
-                    Text(folder.isEmpty ? "find your citations. keep the evidence." : folder)
+                    Text("CitedWhere").font(.largeTitle.bold())
+                    Text(folder.isEmpty ? "Find citations and review the evidence." : folder)
                         .foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
                         .textSelection(.enabled)
                 }
                 Spacer()
                 if !folder.isEmpty {
                     Button("refresh view", systemImage: "arrow.clockwise") {
-                        run(["refresh", "--open"], "refreshing the saved view")
+                        workspace.open(root)
                     }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                     .help("Rebuild and open the local view without scanning the inbox or searching online.")
@@ -73,14 +142,14 @@ private struct LibraryView: View {
             Divider()
             if folder.isEmpty {
                 Spacer()
-                Text("choose a home for your citations").font(.title2.bold())
-                Text("create a local folder for your workbook, inbox and papers, or start with a fictional two-page example.")
+                Text("Choose a home for your citations").font(.title2.bold())
+                Text("Create a folder for your workbook, inbox and papers, or start with a fictional two-page example.")
                     .foregroundStyle(.secondary)
                 libraryButtons
                 Spacer()
             } else {
                 HStack {
-                    Button("scan and browse", systemImage: "safari") { run(["open"], "opening library") }
+                    Button("Scan and browse", systemImage: "doc.text.magnifyingglass") { run(["scan"], "Checking inbox") }
                         .buttonStyle(.borderedProminent).tint(green)
                     Button("show folder", systemImage: "folder") { NSWorkspace.shared.open(root) }
                     Button("open workbook") { openFile("citation_tracker.xlsx") }
@@ -103,7 +172,7 @@ private struct LibraryView: View {
                         }
                         Divider()
                         Text("inbox").font(.headline)
-                        Text("put pdfs in the inbox folder. check the reference pages before applying a review.")
+                        Text("Use the in-app inbox to add PDFs and review each reference, or apply a prepared review file.")
                             .foregroundStyle(.secondary)
                         HStack {
                             Button("open inbox") { openFile("inbox") }
@@ -130,28 +199,18 @@ private struct LibraryView: View {
             }
         }
         .padding(28)
-        .disabled(busy)
-        .sheet(isPresented: $addingWork) {
-            PublicationForm { args in run(args, "adding publication") }
-        }
-        .alert("file this reviewed paper?", isPresented: Binding(
-            get: { review != nil }, set: { if !$0 { review = nil } }
-        ), presenting: review) { url in
-            Button("apply review") { run(["apply", url.path], "filing paper") }
-            Button("cancel", role: .cancel) {}
-        } message: { url in
-            Text("use \(url.lastPathComponent) to update the workbook and file the inbox pdf after checking its references.")
-        }
     }
 
     @ViewBuilder private var libraryButtons: some View {
-        Button("new library…") { chooseFolder(create: true) }
-        Button("open library…") { chooseFolder(create: false) }
-        Button("try the demo…") { chooseFolder(create: true, demo: true) }
+        Button("New library…") { chooseFolder(create: true) }
+        Button("Open library…") { chooseFolder(create: false) }.keyboardShortcut("o")
+        Button("Try the demo…") { chooseFolder(create: true, demo: true) }
     }
 
     private func openFile(_ name: String) {
-        if !NSWorkspace.shared.open(root.appendingPathComponent(name)) {
+        let url = root.appendingPathComponent(name)
+        let info = try? url.resourceValues(forKeys: [.isSymbolicLinkKey])
+        if info?.isSymbolicLink != false || !NSWorkspace.shared.open(url) {
             status = "could not open \(name). check the library folder."
             failed = true
             details = ""
@@ -179,7 +238,7 @@ private struct LibraryView: View {
             target = parent.appendingPathComponent("\(name) \(number)")
             number += 1
         }
-        run([demo ? "--demo" : "init", target.path], "creating library", destination: target)
+        run([demo ? "--demo" : "init", target.path], "Creating library", destination: target)
     }
 
     private func chooseReview() {
@@ -194,18 +253,31 @@ private struct LibraryView: View {
         let creating = arguments.first == "init" || arguments.first == "--demo"
         let command = creating ? arguments : ["--library", path] + arguments
         busy = true
+        workspace.launcherBusy = true
         failed = false
         status = label + "…"
         details = ""
         Task {
-            let result = await Task.detached { CommandResult.run(command) }.value
+            let result = await Task.detached {
+                let response = CommandResult.run(command)
+                if response.code == 0 && command.first == "--demo" {
+                    return CommandResult.run(["--library", path, "scan"])
+                }
+                return response
+            }.value
             busy = false
+            workspace.launcherBusy = false
             details = result.message
             failed = result.code != 0
             if failed {
                 status = arguments.first == "search" && result.code == 1
-                    ? "partial search. open the browser for coverage."
+                    ? "Partial search. Check coverage in the library."
                     : "could not finish. see details."
+                if workspace.isOpen {
+                    workspace.notice(status, String(details.suffix(1800)))
+                } else if arguments.first == "search" && result.code == 1 {
+                    workspace.open(root)
+                }
                 return
             }
             if let destination {
@@ -216,7 +288,10 @@ private struct LibraryView: View {
             } else if arguments.first == "refresh" {
                 status = "view refreshed offline · inbox scan unchanged"
             } else {
-                status = "completed · \(label)"
+                status = "Completed · \(label)"
+            }
+            if arguments.first != "validate" && arguments.first != "recover" {
+                workspace.open(destination ?? root)
             }
         }
     }

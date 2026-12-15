@@ -43,15 +43,16 @@ button,input,select{font:inherit}button,a,input,select{outline-offset:4px}button
 .filters select.applied{background-color:var(--wash);color:var(--green);border:1px solid var(--green);font-weight:600}
 @media(max-width:700px){.filters select,.filters button,#work-matches button{min-height:44px}.rail.show{max-height:75vh;overflow:auto}}
 @media print{#latest,.scope .tools{display:none!important}}
-</style></head>
+</style><style>__WORKSPACE_CSS__</style></head>
 <body><div class="shell"><aside class="rail" id="rail">
-<p class="owner">citedwhere<span>local research workspace</span></p>
-<div id="views"></div><h2>your works</h2><button class="soft" id="find-work" aria-haspopup="dialog">Find a work · ⇧K</button><div id="works"></div>
+<p class="owner">CitedWhere<span>Research library · 2.0</span></p>
+<div id="featured"></div>
+<div id="views"></div><h2>Your publications</h2><button class="soft" id="find-work" aria-haspopup="dialog">Find a work · ⇧K</button><div id="works"></div>
 <div class="rail-bottom"><a href="citation_tracker.xlsx">citation workbook</a><a id="guide" hidden>library guide</a><div id="notion" hidden></div><button class="soft intake-rail" id="intake-rail">inbox readiness</button><button class="soft" id="ai-rail">prepare an ai update</button></div>
 </aside><main class="main">
 <button class="soft mobile-nav" id="menu" aria-expanded="false" aria-controls="rail">browse your works</button>
-<header><div><h1 id="heading" tabindex="-1">citedwhere</h1><div class="fresh" id="fresh"></div></div><div class="tools"><button class="soft" id="weekly">citation searches</button><button class="soft" id="add">add pdfs</button><button class="primary" id="ai">prepare an ai update</button></div></header>
-<div class="summary" id="summary"></div>
+<header><div><h1 id="heading" tabindex="-1">citedwhere</h1><div class="fresh" id="fresh"></div></div><div class="tools"><button class="soft" id="weekly">Citation searches</button><button class="soft" id="add">Add PDFs</button><button class="primary" id="ai">Prepare an AI update</button></div></header>
+<div id="cw-tools" class="tools"></div><div class="summary" id="summary"></div>
 <section class="scope" id="scope"></section>
 <button class="soft" id="latest" hidden></button>
 <label class="sr" for="search">search citations</label><input class="search" id="search" type="search" placeholder="search title, author, doi, venue or id" autocomplete="off">
@@ -59,14 +60,16 @@ button,input,select{font:inherit}button,a,input,select{outline-offset:4px}button
 <label><span class="sr">Publication year</span><select id="year"><option value="">all years</option></select></label>
 <label><span class="sr">Date a link was added</span><select id="added"><option value="">All dates added</option></select></label>
 <label><span class="sr">Saved provider history</span><select id="history-filter"><option value="">All provider histories</option></select></label>
-<label><span class="sr">PDF availability</span><select id="availability"><option value="">all pdf statuses</option><option value="full">full text available</option><option value="missing">full text needed</option><option value="partial">preview or screenshot only</option></select></label>
+<label><span class="sr">PDF availability</span><select id="availability"><option value="">all pdf statuses</option><option value="full">full text available</option><option value="missing">full text needed</option><option value="sufficient">Accepted evidence excerpt</option><option value="needed">Needs a complete PDF</option><option value="partial">Excerpt or preview only</option></select></label>
 <label><span class="sr">Evidence or author overlap</span><select id="evidence">
 <option value="">all links</option>
 <optgroup label="evidence"><option value="direct">directly verified</option><option value="review">direct verification needed</option></optgroup>
 <optgroup label="author overlap"><option value="independent">verified independent</option><option value="unknown">no known overlap</option><option value="coauthor">coauthor overlap</option><option value="self">self-citation</option><option value="unassessed">unassessed</option></optgroup>
 </select></label>
 <label><span class="sr">Sort order</span><select id="sort"><option value="newest">newest first</option><option value="oldest">oldest first</option><option value="title">title a–z</option><option value="author">author a–z</option></select></label>
-<button class="soft" id="reset">reset filters</button></div>
+<label><span class="sr">Document type</span><select id="docType"><option value="">All document types</option></select></label>
+<label><span class="sr">Index evidence</span><select id="indexEvidence"><option value="">All index evidence</option></select></label>
+<button class="soft" id="reset">Reset filters</button></div>
 <div class="result-head"><span id="result-count" aria-live="polite"></span><button class="soft" id="export">export results csv</button></div>
 <div id="results"></div>
 </main></div>
@@ -75,7 +78,7 @@ button,input,select{font:inherit}button,a,input,select{outline-offset:4px}button
 <label class="sr" for="work-query">Find a work by title, author, year, DOI or ID</label>
 <input type="search" class="search" id="work-query" placeholder="Title, author, year, DOI or ID" autocomplete="off" autofocus>
 <div class="tools"><span id="work-count" role="status"></span>
-<label>Open in <select id="work-view"><option value="all">All citations</option><option value="searches">Automatic searches</option></select></label></div>
+<label>Open in <select id="work-view"><option value="all">All citations</option><option value="searches">Automatic searches</option><option value="contexts">Citation contexts</option></select></label></div>
 <div id="work-matches"></div>
 <div class="tools"><span class="hint">↑ ↓ to move · Return to open saved results · Esc to close</span><button class="soft" data-close>Close</button></div>
 </dialog>
@@ -87,7 +90,7 @@ button,input,select{font:inherit}button,a,input,select{outline-offset:4px}button
 "use strict";
 const data=JSON.parse(document.getElementById("library-data").textContent);
 const $=id=>document.getElementById(id);
-const defaults={year:"",added:"","history-filter":"",availability:"",evidence:"",sort:"newest"};
+const defaults={year:"",added:"","history-filter":"",availability:"",docType:"",indexEvidence:"",evidence:"",sort:"newest"};
 const state={view:"all",work:"",query:"",...defaults,searchMode:"new",searchYear:""};
 const searches=data.search_data||{providers:[],coverage:[],candidates:[],runs:[],latest_run:{}};
 const searchCandidates=Array.isArray(searches.candidates)?searches.candidates:[];
@@ -207,7 +210,10 @@ function matchingRelations(row){
  });
 }
 function filtered(){return data.citations.filter(row=>{
-if(state.year&&row.year!==state.year)return false;
+if(state.year&&String(row.year)!==state.year)return false;
+if((state.docType||state.indexEvidence)&&!cwMatchesSource(row,state.docType,state.indexEvidence))return false;
+if(state.availability==="sufficient"&&!cw.sufficient(row))return false;
+if(state.availability==="needed"&&(full(row)||cw.sufficient(row)))return false;
 if(state.availability==="full"&&!full(row))return false;
 if(state.availability==="missing"&&full(row))return false;
 if(state.availability==="partial"&&(full(row)||!row.files.length))return false;
@@ -216,10 +222,10 @@ return matchingRelations(row).length>0;
 function navigation(){
 $("views").replaceChildren();
 for(const [key,title,count] of [["all","all citations",data.citations.length],["searches","automatic searches",pendingSearchPairs.size],["queue","needs attention",data.queue.length],["inbox","inbox",data.pending.length],["history","update history",data.history.length]]){
-const b=button(title,"nav"+(state.view===key&&!state.work?" active":""),()=>choose(key));b.append(el("span","count",count));$("views").append(b)}
+const b=button(title,"nav"+(state.view===key&&!state.work?" active":""),()=>choose(key,["searches","all"].includes(key)?state.work:""));b.append(el("span","count",count));$("views").append(b)}
 $("works").replaceChildren();
 for(const work of data.works){const count=state.view==="searches"?(pendingByWork.get(work.id)||0):data.citations.filter(row=>row.links.some(item=>item.work===work.id)).length;
-const b=button("","work"+(state.work===work.id?" active":""),()=>choose(state.view==="searches"?"searches":"all",work.id));const title=el("span","",work.group.replace(/^P\d+ |^S\d+ /i,""));title.append(el("em","",work.id+" · "+work.year));b.append(title,el("span","count",count));b.title=work.title;$("works").append(b)}
+const b=button("","work"+(state.work===work.id?" active":""),()=>choose(["contexts","profiles","searches","review"].includes(state.view)?state.view:"all",work.id));const title=el("span","",work.group.replace(/^P\d+ |^S\d+ /i,""));title.append(el("em","",work.id+" · "+work.year));b.append(title,el("span","count",count));b.title=work.title;$("works").append(b)}
 }
 function renderSummary(rows){
 $("summary").replaceChildren();
@@ -238,12 +244,15 @@ const article=el("article","record");article.dataset.id=row.id;article.append(el
 body.append(el("h3","",row.title),el("p","byline",row.authors.replaceAll("; "," · ")),el("p","venue",row.venue));
 const chips=el("div","chips");for(const item of matchingRelations(row)){const work=workMap.get(item.work);const b=button(work?work.group:item.work,"chip",()=>choose("all",item.work));b.title=work?.title||item.work;chips.append(b)}body.append(chips);
 const grades=[...new Set(matchingRelations(row).map(item=>item.grade))].join(" · ");
-body.append(el("span","status"+(full(row)?"":" missing"),row.id+" · "+(full(row)?"Full text":row.files.length?"Partial document":"PDF needed")+" · "+grades));
+body.append(el("span","status"+(full(row)?"":" missing"),row.id+" · "+(full(row)?"Full text":cw.sufficient(row)?"Accepted evidence excerpt":row.files.length?"Partial document":"PDF needed")+" · "+grades));
 const details=el("details","details");details.append(el("summary","","Evidence and file details"));const section=el("section");
 if(row.doi)section.append(el("p","","DOI "+row.doi));if(row.notes)section.append(el("p","",row.notes));
 const files=scopedFiles(row,matchingRelations(row));
 for(const file of files){for(const path of file.paths){section.append(link(fileLabel(file)+" · "+path,fileURL(path),"file-link"))}if(file.notes)section.append(el("p","hint",file.notes))}
-for(const item of matchingRelations(row))section.append(evidenceBlock(item));
+for(const item of matchingRelations(row)) section.append(evidenceBlock(item));
+if(cw.native) for(const fn of [window.cwEditButton,window.cwSourceButton]){
+ const control=fn?.(row);if(control)section.append(control);
+}
 details.append(section);body.append(details);article.append(body);
 const actions=el("div","actions");const preferred=files.find(file=>file.kind==="full_text")||files[0];
 if(preferred)actions.append(link(full(row)?"Open PDF":"Open "+fileLabel(preferred),fileURL(preferred.paths[0]),"open"));
@@ -268,6 +277,7 @@ part.append(el("p","hint",[proof.grade,proof.checked].filter(Boolean).join(" · 
 if(!sources.length&&proof.url)part.append(el("p","hint","Recorded source "+proof.url));
 if(proof.notes)part.append(el("p","hint",proof.notes));
 }
+const controls=window.cwContextButton?.(null,item);if(controls)part.append(controls);
 if(item.action)part.append(el("p","","Next action. "+item.action));
 return part;
 }
@@ -330,6 +340,7 @@ if(row.known_citer_id)actions.append(button("View registered work","soft",()=>{
  const work=list(row.known_link_work_ids).includes(state.work)?state.work:"";
  openCitations({query:row.known_citer_id},work);
 }));
+window.cwCandidatePassages?.(actions,row,ids);
 article.append(actions);return article;
 }
 function isImport(run){return typeof run?.summary?.imported_records==="number"}
@@ -467,7 +478,8 @@ const checks=list(searches.coverage).filter(row=>row?.work_id&&(!state.work||row
 if(data.discovery)intro.append(discoveryPanel(data.discovery,checks,latest));
 else if(latest.id&&!legacyImport&&!searches.source_warning&&!searches.load_error)
  intro.append(el("p","hint","Discovery gaps unavailable. Reconcile saved observations with the workbook before comparing links."));
-const tools=el("div","tools");tools.append(button("Run a search","primary",()=>$("search-dialog").showModal()),button("Review results with AI","soft",()=>ai(true)));intro.append(tools);result.append(intro);
+const tools=el("div","tools");tools.append(button(cw.native?"Update citations":"Run a search","primary",()=>cw.native?cw.update():$("search-dialog").showModal()),button("Review results with AI","soft",()=>ai(true)));intro.append(tools);result.append(intro);
+const extras=el("div","cw-extras");result.append(extras);window.cwDiscovery?.(extras,state.work);
 if(searches.source_warning)result.append(el("p","search-notice",searches.source_warning));
 if(searches.load_error)result.append(el("p","search-notice","The saved search results could not be read: "+searches.load_error+". Your registered library is still available. Ask AI to check the search log."));
 if(latest.status&&!["complete","completed","success","ok"].includes(String(latest.status).toLowerCase()))result.append(el("p","search-notice","This search is "+readable(latest.status)+". Review the database messages below; an unavailable database does not mean it found no citations."));
@@ -567,9 +579,9 @@ function renderInbox(){
  head.append(el("h2","","pdf intake"));if(intake.enabled)head.append(el("span","intake-badge","weekly review configured"));intro.append(head);
  intro.append(el("p","","drop a pdf into the inbox. scan it for possible matches, check the actual references, and apply a reviewed update to file it."));
  if(intake.enabled)intro.append(el("p","","configured review: "+intake.schedule_label+"."));
- const tools=el("div","tools");tools.append(link("open inbox folder","inbox/","soft"),button("prepare an ai review","soft",()=>ai()));intro.append(tools);result.append(intro);
+ const tools=el("div","tools");tools.append(cw.native?button("Check inbox only","soft",()=>cw.scan()):link("open inbox folder","inbox/","soft"),button("prepare an ai review","soft",()=>ai()));intro.append(tools);result.append(intro);
  const stamp=intakeDate(intake.last_scan);const snapshot=el("div","intake-snapshot",(stamp?"queue last updated "+stamp+" · ":"")+(intake.scan_current?"scan matches this saved view":"a fresh local scan is needed"));
- snapshot.append(el("div","","run the scan command and reload this page to see changes to the inbox."));result.append(snapshot);
+ if(!cw.native)snapshot.append(el("div","","run the scan command and reload this page to see changes to the inbox."));result.append(snapshot);
  if(intake.load_error)result.append(el("p","search-notice",intake.load_error));
  $("result-count").textContent=items.length+" "+(items.length===1?"pdf":"pdfs")+" in the inbox";
  if(!items.length){const empty=el("div","intake-empty");empty.append(el("h3","","ready for your next pdf"),el("p","","the inbox is clear. keep the cited title with any citation alert or supporting note."));result.append(empty)}
@@ -581,14 +593,16 @@ function renderInbox(){
 
 function render(){
 navigation();
+cw.nav();
 $("summary").hidden=state.view!=="all";$("filters").hidden=state.view!=="all";$("export").hidden=state.view!=="all";
-$("scope").style.display=state.work?"block":"none";$("search").hidden=state.view==="history"||state.view==="inbox";
-$("heading").textContent={all:"citedwhere",searches:"automatic searches",queue:"needs attention",inbox:"inbox",history:"update history"}[state.view];
+$("scope").style.display=state.work?"block":"none";$("search").hidden=!["all","searches","queue"].includes(state.view);
+$("heading").textContent=cw.titles[state.view];
 $("latest").hidden=state.view!=="all"||!!state.work||!addedDates.length;
 if(state.work){
  const w=workMap.get(state.work),actions=el("div","tools");
  actions.append(button("Clear work","soft",()=>choose(state.view)),
   button(state.view==="all"?"View saved searches":"View citations","soft",()=>showWork(state.work,state.view==="all"?"searches":"all")));
+ if(state.view!=="contexts")actions.append(button("Citation contexts","soft",()=>choose("contexts",state.work)));
  $("scope").replaceChildren(el("h2","",w?.title||state.work),el("p","",[w?.year,state.work].filter(Boolean).join(" · ")),actions);
 }
 if(state.view==="searches"){
@@ -600,6 +614,7 @@ renderResults();
 function renderResults(){
 if(state.view==="searches"){renderSearchRows();return}
 $("results").replaceChildren();
+if(cw.renderExtra())return;
 if(state.view==="all"){const rows=filtered();renderSummary(rows);
 if(state["history-filter"])$("results").append(el("p","hint","History compares registered links with saved provider observations, excluding imports. A missing observation does not invalidate a citation."));
 $("result-count").textContent=rows.length+" citing "+(rows.length===1?"work":"works")+(state.work?" for "+state.work:"");for(const row of rows)$("results").append(record(row));if(!rows.length){
@@ -616,7 +631,10 @@ $("result-count").textContent=rows.length+" citing "+(rows.length===1?"work":"wo
  $("results").append(empty);
 }}
 if(state.view==="queue"){const rows=data.queue.filter(row=>norm(row.title+" "+row.authors+" "+row.id).includes(norm(state.query)));$("result-count").textContent=rows.length+" unresolved candidates";for(const row of rows){const item=el("article","pending-row");item.append(el("h3","",row.title),el("p","byline",[row.authors,row.year,row.id].filter(Boolean).join(" · ")),el("span","tag",row.status),el("p","queue-note",row.action));if(row.notes){const d=el("details","details");d.append(el("summary","","Source notes"),el("p","queue-note",row.notes));item.append(d)}$("results").append(item)}if(!rows.length)$("results").append(el("p","empty","No unresolved candidates match your search."))}
-if(state.view==="inbox")renderInbox();
+if(state.view==="inbox"){
+ renderInbox();
+ window.cwInbox?.($("results"));
+}
 if(state.view==="history"){$("result-count").textContent=data.history.length+" recorded updates";for(const run of data.history){const row=el("article","history");row.append(el("h3","",run.date+" · "+run.source),el("p","",run.result),el("small","",run.scope));if(run.limits){const d=el("details","details");d.append(el("summary","","Coverage and limits"),el("p","",run.limits));row.append(d)}$("results").append(row)}}
 }
 const refreshed=new Date(data.generated);
@@ -651,7 +669,8 @@ if(data.discovery&&!searches.source_warning&&!searches.load_error){
  historyField.disabled=true;historyField.options[0].textContent="Provider history unavailable";
 }
 function showWork(id,view){
- if(view==="all")openCitations({},id);
+ if(view==="contexts")choose(view,id);
+ else if(view==="all")openCitations({},id);
  else{
   state.searchYear="";state.searchMode="new";state.query="";$("search").value="";
   choose("searches",id);
@@ -671,7 +690,7 @@ function listWorks(){
  options.scrollTop=0;
 }
 function openPicker(){
- input.value="";$("work-view").value=state.view==="searches"?"searches":"all";
+ input.value="";$("work-view").value=["contexts","searches"].includes(state.view)?state.view:"all";
  listWorks();picker.showModal();input.focus();
 }
 $("find-work").onclick=openPicker;
@@ -728,9 +747,9 @@ for(const id of ["ai","ai-rail"])$(id).addEventListener("click",()=>ai(state.vie
 $("add-ai").addEventListener("click",()=>ai());
 $("intake-rail").addEventListener("click",()=>choose("inbox"));
 $("weekly").addEventListener("click",()=>choose("searches"));$("search-ai").addEventListener("click",()=>ai(true));
-$("add").addEventListener("click",()=>$("add-dialog").showModal());for(const node of document.querySelectorAll("[data-close]"))node.addEventListener("click",()=>node.closest("dialog").close());
+$("add").addEventListener("click",()=>cw.native?cw.add():$("add-dialog").showModal());for(const node of document.querySelectorAll("[data-close]"))node.addEventListener("click",()=>node.closest("dialog").close());
 $("copy").addEventListener("click",async()=>{
-const box=$("ai-text");box.focus();box.select();let copied=false;
+const box=$("ai-text");if(cw.native){await cw.copy(box.value);$("copied").textContent="Copied";return}box.focus();box.select();let copied=false;
 try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(box.value);copied=true}}catch{}
 if(!copied){try{copied=document.execCommand("copy")}catch{}}
 $("copied").textContent=copied?"Copied":"The request is selected. Use your copy shortcut.";
@@ -752,7 +771,10 @@ const records=rows.map(row=>{
   byLink(l=>{const seen=observed(l);return seen?seen.join(", ")||"not observed":"unavailable"})];
 });
 const csv=[fields,...records].map(row=>row.map(quote).join(",")).join("\r\n");
+if(cw.native){cw.call("export",{text:"\uFEFF"+csv,filename:"citation-results.csv"}).catch(cw.toast);return}
 const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));const a=link("",url);a.download="citation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 document.addEventListener("keydown",event=>{if(event.key==="/"&&!$("search").hidden&&!["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)&&!document.querySelector("dialog[open]")){event.preventDefault();$("search").focus()}});
-render();
-</script></body></html>
+</script>
+__WORKSPACE_SCRIPTS__
+<script>cw.start();</script>
+</body></html>
