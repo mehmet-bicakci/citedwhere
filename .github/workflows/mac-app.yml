@@ -8,6 +8,12 @@ on:
       - '.github/workflows/mac-app.yml'
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish_tag:
+        description: "Optional release tag matching the app version (leave blank for a test build)"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -45,6 +51,24 @@ jobs:
           python mac/smoke.py "$RUNNER_TEMP/unpacked/citedwhere.app"
           shasum -a 256 "$archive" > "$archive.sha256"
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: publish the verified release from main on explicit request
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.publish_tag }}
+        run: |
+          set -euo pipefail
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RUNNER_TEMP/package/citedwhere.app/Contents/Info.plist")
+          test "$RELEASE_TAG" = "v$version"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name')
+          if grep -Fqx "$RELEASE_TAG" <<< "$tags"; then
+            echo "Tag already exists. The existing release is unchanged." >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" "$ARCHIVE" "$ARCHIVE.sha256" \
+            --target "$GITHUB_SHA" --latest --title "CitedWhere $RELEASE_TAG" \
+            --notes-file mac/release.md
       - name: publish the verified release
         if: github.ref_type == 'tag'
         env:

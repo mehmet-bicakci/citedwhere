@@ -43,9 +43,6 @@ def main():
     if sys.argv[1:2] == ["--demo"]:
         del sys.argv[1]
         return prepare_demo.main()
-    if len(sys.argv) == 4 and sys.argv[1] == "--library" and sys.argv[3] == "refresh":
-        sys.argv = [sys.argv[0], "--root", sys.argv[2]]
-        return library.main()
     return citation_library.main()
 
 

@@ -38,7 +38,11 @@ def check(app, scratch):
     run(*scope, "apply", root / "review.json")
     assert "1 citing works, 1 citation links, 1 directly verified links" in run(*scope, "validate")
     assert not list((root / "inbox").rglob("*.pdf"))
+    saved_scan = (root / "catalog/intake.json").read_bytes()
+    (root / "Library.html").unlink()
     run(*scope, "refresh")
+    assert (root / "catalog/intake.json").read_bytes() == saved_scan
+    assert not (root / "catalog/search.sqlite3").exists()
     html = (root / "Library.html").read_text()
     assert "<title>citedwhere</title>" in html
     snapshot = re.search(r'<script type="application/json" id="library-data">(.*?)</script>', html, re.S)

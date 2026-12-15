@@ -62,6 +62,13 @@ private struct LibraryView: View {
                         .textSelection(.enabled)
                 }
                 Spacer()
+                if !folder.isEmpty {
+                    Button("refresh view", systemImage: "arrow.clockwise") {
+                        run(["refresh", "--open"], "refreshing the saved view")
+                    }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .help("Rebuild and open the local view without scanning the inbox or searching online.")
+                }
             }
             Divider()
             if folder.isEmpty {
@@ -206,6 +213,8 @@ private struct LibraryView: View {
                 status = arguments.first == "--demo"
                     ? "demo ready. check page 2 in the inbox, then apply review.json."
                     : "library ready"
+            } else if arguments.first == "refresh" {
+                status = "view refreshed offline · inbox scan unchanged"
             } else {
                 status = "completed · \(label)"
             }

@@ -23,7 +23,7 @@ from pypdf import PdfReader
 PROJECT = Path(__file__).resolve().parent
 HELPERS = PROJECT / "helpers"
 sys.path.insert(0, str(HELPERS))
-from intake import digest, install_plan, relative_target, safe_inbox_file
+from intake import digest, install_plan, relative_target, require_finished_transaction, safe_inbox_file, scan_lock
 from library_paths import external_library
 from validate_citation_tracker import TABLES, TIERS, normalize_doi
 
@@ -472,6 +472,8 @@ def main():
     add.add_argument("--folder", default="", help="short label for the PDF folder")
     add.add_argument("--group", choices=("Primary", "Supplemental"), default="Primary")
     commands.add_parser("apply", help="file a reviewed PDF").add_argument("review", type=Path)
+    view = commands.add_parser("refresh", help="rebuild the saved view without scanning the inbox or searching online")
+    view.add_argument("--open", action="store_true", help="open the refreshed view in your browser")
     for name in ("open", "scan", "search", "validate", "reconcile", "recover"):
         commands.add_parser(name)
     args = parser.parse_args()
@@ -487,6 +489,11 @@ def main():
             add_work(root, args)
         elif args.command == "apply":
             apply_review(root, args.review)
+        elif args.command == "refresh":
+            with scan_lock(root):
+                require_finished_transaction(root)
+                options = ["--open"] if args.open else []
+                return run_helper(root, "library", *options)
         elif args.command == "open":
             run_helper(root, "intake", "--scan", "--quiet")
             return run_helper(root, "library", "--open")

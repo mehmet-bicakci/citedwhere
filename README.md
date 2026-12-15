@@ -2,15 +2,24 @@
 
 find papers that cite your work, verify references on the page, and organize pdfs in a local library.
 
-**[download citedwhere v1.0 for mac](https://github.com/mehmet-bicakci/citedwhere/releases/download/v1.0/citedwhere-v1.0-macos-arm64.zip)** · apple silicon · macos 14 or later
+**[Download CitedWhere for Mac](https://github.com/mehmet-bicakci/citedwhere/releases/latest)** · apple silicon · macos 14 or later
 
-unzip the download and move `citedwhere.app` to applications. the app includes python. macos may block first launch because the app is ad hoc signed and lacks apple notarization.
+Choose the macOS ARM64 ZIP under **Assets**. Unzip the download and move `citedwhere.app` to Applications. The app includes Python. macOS may block the first launch because the app is ad hoc signed and lacks Apple notarization.
 
 ## get started
 
 - **try the demo** to review a sample reference on pdf page 2. choose **apply review**, select `review.json`, then choose **scan and browse**.
 - **new library** creates a folder for your workbook, inbox and papers. **open library** connects to an existing folder.
 - **search for citations** checks openalex, semantic scholar and opencitations. review each candidate before [filing the paper](#collect-and-review-papers).
+
+## Browse saved citations
+
+**Refresh view** (⇧⌘R in the Mac app) rebuilds and opens the local browser from the saved workbook, file catalogue and search results. The last inbox scan stays in place. Use **Scan and browse** to check new files. From the command line, run `python3 citedwhere.py --library /path/to/library refresh --open`. Omit `--open` to rebuild without launching a browser.
+
+- **Find a work** (Shift+K outside text fields) accepts titles, author names, years, work IDs and registered DOIs. Choose a destination and use the arrow keys and Return to open a work. Viewing saved searches does not contact providers.
+- **Latest additions** shows the newest recorded link date. Combine a date with a publication year to see older papers that were added recently.
+- Search for a citing work, a cited work, an evidence ID or a complete DOI. A citation must meet every condition on the same link. A filtered CSV keeps one row per citing source and lists only the matching work IDs, link dates, evidence IDs, PDF paths and saved providers.
+- **All provider histories** compares registered links with saved database observations. “Only” means no other provider reported that pair in the saved history. Imports are excluded. A missing observation does not invalidate a reference. If the history is unavailable, check the last saved search and reconcile it with your workbook.
 
 ## install
 

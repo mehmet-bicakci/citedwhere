@@ -233,9 +233,17 @@ class WorkflowTest(unittest.TestCase):
                 {"id": "H00001", "title": "mixed review states", "year": 2026,
                  "work_ids": ["W0001", "W0002", "W0003"], "pending_work_ids": ["W0002"],
                  "known_link_work_ids": ["W0003"], "review_status": "new_link",
+                 "sources": ["openalex", "import:Lake", "opencitations"],
+                 "first_seen": "2021-06-02T12:00:00Z", "last_seen": "2024-06-02T12:00:00Z",
+                 "observations": [
+                     {"work_id": "W0001", "provider": "openalex", "first_seen": "2021-06-02T12:00:00Z"},
+                     {"work_id": "W0002", "provider": "import:Lake", "first_seen": "2022-06-02T12:00:00Z",
+                      "last_seen": "2023-06-02T12:00:00Z"},
+                     {"work_id": "W0003", "provider": "opencitations", "last_seen": "2024-06-02T12:00:00Z"}],
                  "dispositions": [{"work_id": "W0001", "status": "excluded"}]},
                 {"id": "H00002", "title": "older saved result", "year": 2025,
                  "work_ids": ["W0001", "W0002"], "review_status": "new_work",
+                 "sources": ["import:Legacy"], "first_seen": "2025-06-02T12:00:00Z",
                  "dispositions": [{"work_id": "W0001", "status": "excluded"}]},
                 {"id": "H00003", "title": "reviewed without pending links", "year": 2026,
                  "work_ids": ["W0001"], "pending_work_ids": [], "review_status": "excluded"},
@@ -285,7 +293,10 @@ class WorkflowTest(unittest.TestCase):
             mixed = page.locator('[data-search-id="H00001"]')
             self.assertIn("excluded", mixed.locator(".tag").inner_text().lower())
             self.assertEqual([x.rsplit(" · ", 1)[-1] for x in mixed.locator(".chip").all_text_contents()],
-                             ["excluded", "new link", "registered"])
+                             ["excluded"])
+            self.assertIn("Found through OpenAlex", mixed.inner_text())
+            self.assertNotIn("Lake", mixed.inner_text())
+            self.assertNotIn("2024", mixed.inner_text())
             page.get_by_role("button", name="New links to review", exact=True).press("Enter")
             page.locator("#menu").press("Enter")
             works.get_by_title("fictional registered target", exact=True).press("Enter")
@@ -293,6 +304,19 @@ class WorkflowTest(unittest.TestCase):
             page.locator("#menu").press("Enter")
             works.get_by_title("fictional pending target", exact=True).press("Enter")
             self.assertEqual(page.locator(".search-record").count(), 2)
+            # Only the pending pair was imported. A legacy multi-work result
+            # cannot supply a provider or sort date for one selected work.
+            self.assertEqual(page.locator(".search-record h3").first.inner_text(), "mixed review states")
+            for value in ("Imported from Lake", "2022", "2023"):
+                self.assertIn(value, mixed.inner_text())
+            for value in ("OpenAlex", "2021", "2024", "Legacy"):
+                self.assertNotIn(value, page.locator("#search-rows").inner_text())
+            for query in ("OpenAlex", "W0003", "Legacy"):
+                page.locator("#search").fill(query)
+                self.assertEqual(page.locator(".search-record").count(), 0)
+            page.locator("#search").fill("Lake")
+            self.assertEqual(page.locator(".search-record").count(), 1)
+            page.locator("#search").fill("")
 
             year = page.locator("#search-year")
             year.focus()
@@ -381,10 +405,42 @@ class WorkflowTest(unittest.TestCase):
             gap.locator('a[href$="#page=2"]').wait_for()
             self.assertEqual(gap.locator('a[href$="#page=1"]').count(), 0)
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            page.locator("#view-gaps").press("Enter")
+            self.assertEqual(page.locator("#history-filter").input_value(), "absent")
+            self.assertEqual(page.locator(".record .chip").count(), 1)
+            self.assertIn("W0002", page.locator(".record .evidence").text_content())
+            self.assertFalse(page.locator('.record a[href$="#page=1"]').count())
+            with page.expect_download() as downloaded:
+                page.locator("#export").click()
+            exported = downloaded.value.path().read_text(encoding="utf-8-sig")
+            for marker in ("W0002", "L0002", "E0002", "not observed", "w0002"):
+                self.assertIn(marker, exported)
+            for marker in ("W0001", "L0001", "E0001", "w0001"):
+                self.assertNotIn(marker, exported)
+            page.select_option("#history-filter", "only:openalex")
+            self.assertIn("W0001", page.locator(".record .evidence").text_content())
+            page.locator("#reset").click()
+            self.assertEqual(page.locator(".record .chip").count(), 2)
+            page.locator("#latest").click()
+            self.assertTrue(page.locator("#added").input_value())
+            self.assertEqual(page.locator("#year").input_value(), "")
+            page.locator("#reset").click()
+            page.keyboard.press("Shift+k")
+            page.locator("#work-query").fill("W0002")
+            self.assertEqual(page.locator("#work-matches button").count(), 1)
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            page.keyboard.press("ArrowDown")
+            page.keyboard.press("Enter")
+            self.assertEqual(page.locator("#result-count").inner_text(), "1 citing work for W0002")
+            page.locator("#search").fill("W0001")
+            self.assertEqual(page.locator(".record").count(), 0)
+            page.locator("#search").fill("E0002")
+            self.assertEqual(page.locator(".record").count(), 1)
             snapshot["source_workbook_sha256"] = "0" * 64
             path.write_text(json.dumps(snapshot), encoding="utf-8")
             refresh(library)
             page.reload()
+            self.assertTrue(page.locator("#history-filter").is_disabled())
             page.locator("#weekly").press("Enter")
             self.assertEqual(page.locator("#discovery").count(), 0)
             browser.close()

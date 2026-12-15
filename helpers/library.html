@@ -27,19 +27,38 @@ button,input,select{font:inherit}button,a,input,select{outline-offset:4px}button
 .discovery-row[open]{padding-bottom:10px}.discovery-proof{margin:8px 0 0 12px}
 .discovery-proof summary{font-size:13px;color:var(--ink)}.discovery-proof small{color:var(--green)}
 .discovery :focus-visible{outline:2px solid var(--green);outline-offset:2px}
+[hidden]{display:none!important}
+#find-work{width:100%;margin-bottom:10px;text-align:left}
+#work-picker{width:min(620px,94vw);padding:20px;max-height:90vh}
+#work-picker h2{margin:0 0 12px}
+#work-picker .tools,.scope .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#work-matches{max-height:46vh;overflow:auto;overscroll-behavior:contain;border-block:1px solid var(--rule);padding:6px;margin:12px 0}
+#work-matches button{display:block;width:100%;background:white;text-align:left;padding:10px;border:none;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+#work-matches button:hover,#work-matches button:focus-visible{background:var(--wash);outline-offset:-1px}
+#work-matches small{display:block;margin-top:3px;color:var(--green)}
+#latest{margin-bottom:12px;text-align:left;overflow-wrap:anywhere}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:8px}
+.filters label,.filters select{min-width:0;width:100%;max-width:100%}
+.filters select{min-height:38px;line-height:1.35;padding:7px 10px;text-overflow:ellipsis}
+.filters select.applied{background-color:var(--wash);color:var(--green);border:1px solid var(--green);font-weight:600}
+@media(max-width:700px){.filters select,.filters button,#work-matches button{min-height:44px}.rail.show{max-height:75vh;overflow:auto}}
+@media print{#latest,.scope .tools{display:none!important}}
 </style></head>
 <body><div class="shell"><aside class="rail" id="rail">
 <p class="owner">citedwhere<span>local research workspace</span></p>
-<div id="views"></div><h2>your works</h2><div id="works"></div>
+<div id="views"></div><h2>your works</h2><button class="soft" id="find-work" aria-haspopup="dialog">Find a work · ⇧K</button><div id="works"></div>
 <div class="rail-bottom"><a href="citation_tracker.xlsx">citation workbook</a><a id="guide" hidden>library guide</a><div id="notion" hidden></div><button class="soft intake-rail" id="intake-rail">inbox readiness</button><button class="soft" id="ai-rail">prepare an ai update</button></div>
 </aside><main class="main">
 <button class="soft mobile-nav" id="menu" aria-expanded="false" aria-controls="rail">browse your works</button>
 <header><div><h1 id="heading" tabindex="-1">citedwhere</h1><div class="fresh" id="fresh"></div></div><div class="tools"><button class="soft" id="weekly">citation searches</button><button class="soft" id="add">add pdfs</button><button class="primary" id="ai">prepare an ai update</button></div></header>
 <div class="summary" id="summary"></div>
 <section class="scope" id="scope"></section>
+<button class="soft" id="latest" hidden></button>
 <label class="sr" for="search">search citations</label><input class="search" id="search" type="search" placeholder="search title, author, doi, venue or id" autocomplete="off">
 <div class="filters" id="filters">
 <label><span class="sr">Publication year</span><select id="year"><option value="">all years</option></select></label>
+<label><span class="sr">Date a link was added</span><select id="added"><option value="">All dates added</option></select></label>
+<label><span class="sr">Saved provider history</span><select id="history-filter"><option value="">All provider histories</option></select></label>
 <label><span class="sr">PDF availability</span><select id="availability"><option value="">all pdf statuses</option><option value="full">full text available</option><option value="missing">full text needed</option><option value="partial">preview or screenshot only</option></select></label>
 <label><span class="sr">Evidence or author overlap</span><select id="evidence">
 <option value="">all links</option>
@@ -51,6 +70,15 @@ button,input,select{font:inherit}button,a,input,select{outline-offset:4px}button
 <div class="result-head"><span id="result-count" aria-live="polite"></span><button class="soft" id="export">export results csv</button></div>
 <div id="results"></div>
 </main></div>
+<dialog id="work-picker" aria-labelledby="finder-title">
+<h2 id="finder-title">Find a work</h2>
+<label class="sr" for="work-query">Find a work by title, author, year, DOI or ID</label>
+<input type="search" class="search" id="work-query" placeholder="Title, author, year, DOI or ID" autocomplete="off" autofocus>
+<div class="tools"><span id="work-count" role="status"></span>
+<label>Open in <select id="work-view"><option value="all">All citations</option><option value="searches">Automatic searches</option></select></label></div>
+<div id="work-matches"></div>
+<div class="tools"><span class="hint">↑ ↓ to move · Return to open saved results · Esc to close</span><button class="soft" data-close>Close</button></div>
+</dialog>
 <dialog id="add-dialog"><h2>drop a pdf into your inbox</h2><p>place new pdfs in the <strong>inbox</strong> folder beside this library. keep the cited title with any citation alert you add.</p><p>review the reference pages before adding a citation or filing its pdf.</p><p><a href="inbox/">open inbox folder</a></p><p class="hint">run the <code>scan</code> command from the library guide to refresh the inbox view.</p><div class="tools"><button class="soft" data-close>close</button><button class="primary" id="add-ai">prepare an ai review</button></div></dialog>
 <dialog id="ai-dialog"><h2>update with ai</h2><p>copy the request to an ai assistant with access to your local library.</p><textarea id="ai-text" aria-label="AI update request"></textarea><div class="tools"><span class="hint" id="copied" aria-live="polite"></span><button class="soft" data-close>close</button><button class="primary" id="copy">copy request</button></div></dialog>
 <dialog id="search-dialog"><h2>run a citation search</h2><p>run <code>python3 citedwhere.py --library /path/to/library search</code> from the project checkout. that command queries your configured sources and can collect openly available pdfs.</p><p class="hint">reload this page after the command finishes.</p><div class="tools"><button class="soft" data-close>close</button><button class="primary" id="search-ai">Ask AI to search and review</button></div></dialog>
@@ -59,7 +87,8 @@ button,input,select{font:inherit}button,a,input,select{outline-offset:4px}button
 "use strict";
 const data=JSON.parse(document.getElementById("library-data").textContent);
 const $=id=>document.getElementById(id);
-const state={view:"all",work:"",query:"",year:"",availability:"",evidence:"",sort:"newest",searchMode:"new",searchYear:""};
+const defaults={year:"",added:"","history-filter":"",availability:"",evidence:"",sort:"newest"};
+const state={view:"all",work:"",query:"",...defaults,searchMode:"new",searchYear:""};
 const searches=data.search_data||{providers:[],coverage:[],candidates:[],runs:[],latest_run:{}};
 const searchCandidates=Array.isArray(searches.candidates)?searches.candidates:[];
 const list=value=>Array.isArray(value)?value:[];
@@ -102,24 +131,82 @@ const url=safeURL(proof.url);return url?[{url,local:false}]:[];
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
 function link(text,url,cls){const a=el("a",cls,text);a.href=url;if(/^https?:/i.test(url)){a.target="_blank";a.rel="noopener"}return a}
 function button(text,cls,fn){const node=el("button",cls,text);node.type="button";node.addEventListener("click",fn);return node}
-function choose(view,work=""){
+function choose(view,work="",filters=null){
+ if(filters)setCitationFilters(filters);
+ else if(view!==state.view){state.query="";$("search").value=""}
  state.view=view;state.work=work;render();
  if(innerWidth<701)setMenuOpen(false);
  $("heading").focus({preventScroll:true});window.scrollTo(0,0);
 }
+function setCitationFilters(values={}){
+ Object.assign(state,defaults,{query:""},values);
+ $("search").value=state.query;
+ for(const id of Object.keys(defaults))$(id).value=state[id];
+}
+function openCitations(values={},work=""){
+ choose("all",work,values);
+}
+function doiKey(value){
+ let v=String(value||"").trim().toLowerCase().replace(/^doi:\s*/,"");
+ if(/^https?:\/\/(?:dx\.)?doi\.org\//.test(v))v=v.replace(/^https?:\/\/(?:dx\.)?doi\.org\//,"").split(/[?#]/)[0];
+ try{v=decodeURIComponent(v).toLowerCase()}catch{return ""}
+ return /^10\.\d{4,9}\/\S+$/.test(v)?v:"";
+}
+function tokens(input){
+ return input.replace(/\bdoi:\s+(?=10\.)/gi,"").split(/\s+/).filter(Boolean)
+  .map(word=>({id:/^[wcle]\d{4,}$/i.test(word),term:norm(word),doi:doiKey(word)}));
+}
+function identifiers(row){
+ return [row?.doi,...list(row?.alternate_dois)].map(doiKey).filter(Boolean);
+}
+function matches(terms,ids,dois,fields){
+ const words=norm(fields.join(" "));
+ return terms.every(t=>t.doi?dois.includes(t.doi):t.id?ids.includes(t.term):words.includes(t.term));
+}
+function findWorks(input){
+ const terms=tokens(input);
+ return data.works.filter(w=>matches(terms,[norm(w.id)],identifiers(w),
+  [w.id,w.title,w.group,w.year,w.authors,w.doi,...list(w.alternate_dois)]));
+}
+function observed(item){
+ if(searches.source_warning||searches.load_error)return null;
+ const providers=data.discovery?.seen?.[item.id];
+ return Array.isArray(providers)?providers:null;
+}
+function inHistory(item,filter){
+ const providers=observed(item);
+ if(!providers)return false;
+ if(filter==="any")return providers.length>0;
+ if(filter==="absent")return providers.length===0;
+ const [mode,id]=filter.split(":");
+ return providers.includes(id)&&(mode==="provider"||mode==="only"&&providers.length===1);
+}
+function scopedFiles(row,links){
+ if(links.length===row.links.length)return row.files;
+ const groups=new Set(links.map(l=>workMap.get(l.work)).filter(w=>w?.has_filing_group).map(w=>w.group));
+ return row.files.map(file=>({...file,paths:file.paths.filter(p=>groups.has(p.split("/")[1]))})).filter(f=>f.paths.length);
+}
 const overlapLabels={self:"Self-citation",coauthor:"Coauthor overlap",independent:"Independent verified",unknown:"No known overlap",unassessed:"Unassessed"};
 function matchingRelations(row){
- const filter=state.evidence;
+ const filter=state.evidence,terms=tokens(state.query);
  return rels(row).filter(item=>{
+  if(state.added&&item.first_seen!==state.added)return false;
+  if(state["history-filter"]&&!inHistory(item,state["history-filter"]))return false;
+  if(terms.length){
+   // Evidence from a second link must never complete this link's query.
+   const w=workMap.get(item.work);
+   const ids=[row.id,item.id,item.work,...item.evidence.map(e=>e.id)].map(norm);
+   if(!matches(terms,ids,[...identifiers(row),...identifiers(w)],
+     [...ids,row.title,row.authors,row.year,row.doi,row.venue,w?.title,w?.authors,w?.doi,
+      ...item.evidence.flatMap(e=>[e.locator,e.notes])]))return false;
+  }
   if(!filter)return true;
   if(filter==="direct")return direct(item.grade);
   if(filter==="review")return !direct(item.grade);
   return (item.overlap||"Unassessed")===overlapLabels[filter];
  });
 }
-function filtered(){const query=norm(state.query);return data.citations.filter(row=>{
-if(state.work&&!row.links.some(item=>item.work===state.work))return false;
-if(query){const index=norm([row.id,row.title,row.authors,row.year,row.doi,row.venue,...row.links.map(x=>x.work)].join(" "));if(!query.split(/\s+/).every(term=>index.includes(term)))return false;}
+function filtered(){return data.citations.filter(row=>{
 if(state.year&&row.year!==state.year)return false;
 if(state.availability==="full"&&!full(row))return false;
 if(state.availability==="missing"&&full(row))return false;
@@ -137,6 +224,11 @@ const b=button("","work"+(state.work===work.id?" active":""),()=>choose(state.vi
 function renderSummary(rows){
 $("summary").replaceChildren();
 const matchingLinks=rows.flatMap(matchingRelations);
+for(const id of Object.keys(defaults)){
+ const field=$(id);
+ field.classList.toggle("applied",state[id]!==defaults[id]);
+ field.title=field.selectedOptions[0]?.textContent||"";
+}
 for(const [count,label] of [[matchingLinks.length,"citation links"],[rows.length,"citing works"],[rows.filter(full).length,"full texts"]]){
  const item=el("div");item.append(el("strong","",count),el("span","",label));$("summary").append(item);
 }
@@ -149,15 +241,19 @@ const grades=[...new Set(matchingRelations(row).map(item=>item.grade))].join(" �
 body.append(el("span","status"+(full(row)?"":" missing"),row.id+" · "+(full(row)?"Full text":row.files.length?"Partial document":"PDF needed")+" · "+grades));
 const details=el("details","details");details.append(el("summary","","Evidence and file details"));const section=el("section");
 if(row.doi)section.append(el("p","","DOI "+row.doi));if(row.notes)section.append(el("p","",row.notes));
-for(const file of row.files){for(const path of file.paths){section.append(link(fileLabel(file)+" · "+path,fileURL(path),"file-link"))}if(file.notes)section.append(el("p","hint",file.notes))}
+const files=scopedFiles(row,matchingRelations(row));
+for(const file of files){for(const path of file.paths){section.append(link(fileLabel(file)+" · "+path,fileURL(path),"file-link"))}if(file.notes)section.append(el("p","hint",file.notes))}
 for(const item of matchingRelations(row))section.append(evidenceBlock(item));
 details.append(section);body.append(details);article.append(body);
-const actions=el("div","actions");const preferred=row.files.find(file=>file.kind==="full_text")||row.files[0];
+const actions=el("div","actions");const preferred=files.find(file=>file.kind==="full_text")||files[0];
 if(preferred)actions.append(link(full(row)?"Open PDF":"Open "+fileLabel(preferred),fileURL(preferred.paths[0]),"open"));
 const source=safeURL(row.url);if(source)actions.append(link("Publisher / source",source,preferred?"secondary":"open"));if(!full(row)&&safeURL(row.pdf_url)&&safeURL(row.pdf_url)!==source)actions.append(link("PDF source",row.pdf_url,"secondary"));
 article.append(actions);return article}
 function evidenceBlock(item){
 const part=el("div","evidence");part.append(el("h4","",item.work+" · "+item.grade+" · "+item.overlap));
+const seen=observed(item);
+part.append(el("p","hint",[item.id,item.first_seen?"Added "+item.first_seen:"",
+ seen?.length?"Reported by "+seen.map(searchProvider).join(", "):seen?"Absent from saved provider results":"Provider history unavailable"].filter(Boolean).join(" · ")));
 for(const proof of item.evidence){
 const p=el("p"),sources=proofSources(proof);
 const label=proof.id+(proof.id===item.primary?" · Primary evidence":"");
@@ -186,18 +282,34 @@ if(value&&typeof value==="object"){
  return known.length?known.join(" · "):Object.entries(value).filter(([,v])=>["string","number"].includes(typeof v)).map(([key,v])=>readable(key)+": "+v).join(" · ");
 }return ""}
 
-function searchRecord(row){
+// A candidate can be reported by different sources for different works.
+// Keep the original row as the key for pending decisions, even when showing a subset.
+function candidateReport(row){
+ const all=list(row.work_ids),pending=pendingSearchPairs.get(row);
+ const ids=state.work?[state.work]:state.searchMode==="new"?Array.from(pending||[]):all;
+ if(ids.length===all.length&&ids.every(id=>all.includes(id))){
+  return {row,ids,sources:list(row.sources),first:row.first_seen,last:row.last_seen};
+ }
+ // Older snapshots only stored candidate-wide sources and dates. They cannot
+ // be attributed to an individual work without its own observations.
+ const sources=list(row.observations).filter(obs=>obs?.provider&&ids.includes(obs.work_id));
+ const first=sources.map(obs=>obs.first_seen).filter(Boolean).sort()[0];
+ const last=sources.map(obs=>obs.last_seen).filter(Boolean).sort().pop();
+ return {row,ids,sources,first,last};
+}
+
+function searchRecord({row,ids,sources,first,last}){
 const article=el("article","record search-record");article.dataset.searchId=String(row.id||"");article.append(el("div","year",row.year||"—"));const body=el("div");
 body.append(el("h3","",row.title||"Untitled candidate"),el("p","byline",String(row.authors||"").replaceAll("; "," · ")));
-const chips=el("div","chips");for(const id of list(row.work_ids)){const work=workMap.get(id);const b=button((work?.group||id)+" · "+searchPairStatus(row,id),"chip",()=>choose("searches",id));b.title=work?.title||id;chips.append(b)}body.append(chips);
-const providers=[...new Set(list(row.sources).map(searchProvider))];
-body.append(el("p","search-meta",providers.length?"Found through "+providers.join(" · "):"Source not recorded"));
-if(row.known_citer_id)body.append(el("p","search-meta","Already registered as "+row.known_citer_id+"; new links and PDFs are reviewed separately."));
+const chips=el("div","chips");for(const id of ids){const work=workMap.get(id);const b=button((work?.group||id)+" · "+searchPairStatus(row,id),"chip",()=>choose("searches",id));b.title=work?.title||id;chips.append(b)}body.append(chips);
+const providers=[...new Set(sources.map(searchProvider))];
+body.append(el("p","search-meta",providers.length?"Found through "+providers.join(" · "):"Source information unavailable for this selection."));
+if(row.known_citer_id)body.append(el("p","search-meta","Citing work on file as "+row.known_citer_id+". Each citation link is reviewed separately."));
 const pairStatus=state.work?searchPairStatus(row,state.work):null;
 const status=pairStatus===null?(pendingSearchPairs.has(row)?"New citation link to review":readable(row.review_status||"Previously reviewed relationship")):
  {"new link":"New citation link to review",registered:"Previously registered relationship",excluded:"Excluded citation link",reviewed:"Previously reviewed relationship"}[pairStatus];
 body.append(el("span","tag",status));
-const dates=[row.first_seen?"First found "+searchDate(row.first_seen):"",row.last_seen?"Last found "+searchDate(row.last_seen):""].filter(Boolean);if(dates.length)body.append(el("p","search-meta",dates.join(" · ")));
+const dates=[first?"First found "+searchDate(first):"",last?"Last found "+searchDate(last):""].filter(Boolean);if(dates.length)body.append(el("p","search-meta",dates.join(" · ")));
 const detail=el("details","details");detail.append(el("summary","","Search and PDF details"));const section=el("section");
 if(row.doi)section.append(el("p","","DOI "+row.doi));section.append(el("p","","Search result "+(row.id||"—")));
 const filedPdf = row.local_pdf && row.pdf_path.startsWith("pdfs/");
@@ -207,10 +319,18 @@ if (filedPdf) {
 } else {
   section.append(el("p","",row.local_pdf?"PDF collected in the inbox. Check its identity and references before filing.":"PDF status: "+readable(row.pdf_status||"No local PDF collected")));
 }
-const urls=new Set();for(const source of list(row.sources)){const url=searchSourceURL(source);if(url&&!urls.has(url)){urls.add(url);section.append(link(searchProvider(source)+" source",url,"file-link"))}}
+const urls=new Set();for(const source of sources){const url=searchSourceURL(source);if(url&&!urls.has(url)){urls.add(url);section.append(link(searchProvider(source)+" source",url,"file-link"))}}
 if(row.pdf_path)section.append(el("p","hint",row.pdf_path));detail.append(section);body.append(detail);article.append(body);
-const actions=el("div","actions");if(row.local_pdf)actions.append(link(filedPdf?"Open filed PDF":"Review PDF",fileURL(row.pdf_path),"open"));const source=safeURL(row.url)||(row.doi?safeURL("https://doi.org/"+row.doi):"");if(source)actions.append(link("Publisher / source",source,row.local_pdf?"secondary":"open"));
-if(row.known_citer_id){actions.append(button("View registered work","soft",()=>{Object.assign(state,{query:row.known_citer_id,year:"",availability:"",evidence:"",sort:"newest"});$("search").value=state.query;for(const id of ["year","availability","evidence","sort"])$(id).value=state[id];choose("all")}))}article.append(actions);return article;
+const actions=el("div","actions");if(row.local_pdf)actions.append(link(filedPdf?"Open filed PDF":"Review PDF",fileURL(row.pdf_path),"open"));
+// The candidate URL is shared across observations. It may point to a different
+// provider, so prefer the DOI and identify this as a work-level link.
+const source=(row.doi?safeURL("https://doi.org/"+row.doi):"")||safeURL(row.url);
+if(source)actions.append(link("Citing work record",source,row.local_pdf?"secondary":"open"));
+if(row.known_citer_id)actions.append(button("View registered work","soft",()=>{
+ const work=list(row.known_link_work_ids).includes(state.work)?state.work:"";
+ openCitations({query:row.known_citer_id},work);
+}));
+article.append(actions);return article;
 }
 function isImport(run){return typeof run?.summary?.imported_records==="number"}
 // History is cumulative. Completion belongs only to targets in the latest provider search.
@@ -323,6 +443,12 @@ function discoveryPanel(history,checks,latest){
  provider.onchange=filter.onchange=update;
  filter.value=initial;
  panel.append(heading,controls,stats,el("p","hint","History counts each registered citing source and target together once. Imports are excluded. Completion means at least one selected provider finished its query, even with zero results. Candidate filters apply below."),status,matches);
+ if(all.missing){
+  const show=button("View "+all.missing+" missing "+(all.missing===1?"link":"links")+" in All citations","soft",
+   ()=>openCitations({"history-filter":"absent"},state.work));
+  show.title="Across all saved providers, independent of the comparison above.";
+  show.id="view-gaps";panel.append(show);
+ }
  panel.ontoggle=()=>{if(panel.open&&!stats.childElementCount)update()};
  return panel;
 }
@@ -422,14 +548,15 @@ function renderSearchRows(){
      const pending=pendingSearchPairs.get(row);
      if(!pending||(state.work&&!pending.has(state.work)))return false;
    }else if(state.work&&!list(row.work_ids).includes(state.work))return false;
-   if(state.searchYear&&String(row.year)!==state.searchYear)return false;
+   return !state.searchYear||String(row.year)===state.searchYear;
+ }).map(candidateReport).filter(({row,ids,sources})=>{
    if(!terms.length)return true;
-   const index=norm([row.id,row.title,row.authors,row.year,row.doi,row.known_citer_id,...list(row.work_ids),...list(row.sources).map(searchProvider)].join(" "));
+   const index=norm([row.id,row.title,row.authors,row.year,row.doi,row.known_citer_id,...ids,...sources.map(searchProvider)].join(" "));
    return terms.every(term=>index.includes(term));
- }).sort((a,b)=>String(b.first_seen||"").localeCompare(String(a.first_seen||""))||Number(b.year)-Number(a.year)||String(a.title||"").localeCompare(String(b.title||"")));
+ }).sort((a,b)=>String(b.first||"").localeCompare(String(a.first||""))||Number(b.row.year)-Number(a.row.year)||String(a.row.title||"").localeCompare(String(b.row.title||"")));
  $("result-count").textContent=rows.length+" search "+(rows.length===1?"result":"results")+(state.work?" for "+state.work:"");
  result.replaceChildren();
- for(const row of rows)result.append(searchRecord(row));
+ for(const report of rows)result.append(searchRecord(report));
  if(!rows.length)result.append(el("p","empty",searches.load_error?"Search results are unavailable until the saved file is repaired.":state.searchMode==="new"?"No new citation links match this view. Database coverage and errors are shown above.":"No search results match these filters."));
 }
 
@@ -457,7 +584,13 @@ navigation();
 $("summary").hidden=state.view!=="all";$("filters").hidden=state.view!=="all";$("export").hidden=state.view!=="all";
 $("scope").style.display=state.work?"block":"none";$("search").hidden=state.view==="history"||state.view==="inbox";
 $("heading").textContent={all:"citedwhere",searches:"automatic searches",queue:"needs attention",inbox:"inbox",history:"update history"}[state.view];
-if(state.work){const w=workMap.get(state.work);$("scope").replaceChildren(el("h2","",w?.title||state.work),el("p","",(w?.year||"")+" · "+state.work))}
+$("latest").hidden=state.view!=="all"||!!state.work||!addedDates.length;
+if(state.work){
+ const w=workMap.get(state.work),actions=el("div","tools");
+ actions.append(button("Clear work","soft",()=>choose(state.view)),
+  button(state.view==="all"?"View saved searches":"View citations","soft",()=>showWork(state.work,state.view==="all"?"searches":"all")));
+ $("scope").replaceChildren(el("h2","",w?.title||state.work),el("p","",[w?.year,state.work].filter(Boolean).join(" · ")),actions);
+}
 if(state.view==="searches"){
  $("results").replaceChildren();renderSearches();
 }
@@ -467,14 +600,18 @@ renderResults();
 function renderResults(){
 if(state.view==="searches"){renderSearchRows();return}
 $("results").replaceChildren();
-if(state.view==="all"){const rows=filtered();renderSummary(rows);$("result-count").textContent=rows.length+" citing "+(rows.length===1?"work":"works")+(state.work?" for "+state.work:"");for(const row of rows)$("results").append(record(row));if(!rows.length){
+if(state.view==="all"){const rows=filtered();renderSummary(rows);
+if(state["history-filter"])$("results").append(el("p","hint","History compares registered links with saved provider observations, excluding imports. A missing observation does not invalidate a citation."));
+$("result-count").textContent=rows.length+" citing "+(rows.length===1?"work":"works")+(state.work?" for "+state.work:"");for(const row of rows)$("results").append(record(row));if(!rows.length){
  const empty=el("section","search-intro");
  if(!data.works.length){
    empty.append(el("h2","","add your first tracked work"),
      el("p","","use the add-work command to register a publication. include its doi if available, then search for papers that cite it. you can also drop a citing paper into the inbox."));
    if(data.guide_url)empty.append(link("read the setup guide",data.guide_url));
  }else{
-   empty.append(el("p","","no citations match these filters. search for incoming citations or review a pdf from your inbox."));
+   const unlisted=state.work&&!data.citations.some(row=>rels(row).length);
+   empty.append(el("p","",unlisted?"No citations are registered for "+state.work+". View saved searches to check coverage.":
+    !data.citations.length?"No registered citations yet. Review a paper in the inbox or check saved searches.":"No citations match these filters. Reset filters to see all records in this view."));
  }
  $("results").append(empty);
 }}
@@ -493,8 +630,69 @@ if(data.guide_url){
 }
 for(const year of [...new Set(data.citations.map(row=>row.year).filter(Boolean))].sort().reverse()){$("year").append(new Option(year,year))}
 $("search").addEventListener("input",event=>{state.query=event.target.value;renderResults()});
-for(const key of ["year","availability","evidence","sort"])$(key).addEventListener("change",event=>{state[key]=event.target.value;renderResults()});
-$("reset").addEventListener("click",()=>{Object.assign(state,{query:"",year:"",availability:"",evidence:"",sort:"newest"});$("search").value="";for(const id of ["year","availability","evidence","sort"])$(id).value=state[id];renderResults()});
+for(const key of Object.keys(defaults))$(key).addEventListener("change",event=>{state[key]=event.target.value;renderResults()});
+$("reset").addEventListener("click",()=>{setCitationFilters();renderResults()});
+const allLinks=data.citations.flatMap(c=>c.links);
+const addedDates=[...new Set(allLinks.map(l=>l.first_seen).filter(Boolean))].sort().reverse();
+for(const day of addedDates)$("added").append(new Option("Added "+day,day));
+$("added").disabled=!addedDates.length;
+if(addedDates.length){
+ const added=addedDates[0],count=allLinks.filter(l=>l.first_seen===added).length;
+ $("latest").textContent="Latest additions · "+added+" · "+count+(count===1?" link":" links");
+ $("latest").onclick=()=>{openCitations({added});$("added").focus()};
+}
+const historyField=$("history-filter");
+if(data.discovery&&!searches.source_warning&&!searches.load_error){
+ historyField.append(new Option("Seen by a provider","any"),new Option("Absent from saved searches","absent"));
+ for(const id of data.discovery.providers){
+  historyField.append(new Option("Seen by "+searchProvider(id),"provider:"+id),new Option("Only "+searchProvider(id),"only:"+id));
+ }
+}else{
+ historyField.disabled=true;historyField.options[0].textContent="Provider history unavailable";
+}
+function showWork(id,view){
+ if(view==="all")openCitations({},id);
+ else{
+  state.searchYear="";state.searchMode="new";state.query="";$("search").value="";
+  choose("searches",id);
+ }
+}
+const picker=$("work-picker"),input=$("work-query"),options=$("work-matches");
+function listWorks(){
+ const found=findWorks(input.value);
+ $("work-count").textContent=found.length+" of "+data.works.length+" works";
+ options.replaceChildren();
+ for(const w of found){
+  const row=button(w.title,"",()=>{picker.close();showWork(w.id,$("work-view").value)});
+  row.append(el("small","",[w.id,w.year,w.authors].filter(Boolean).join(" · ")));
+  options.append(row);
+ }
+ if(!found.length)options.append(el("p","hint","No matching work."));
+ options.scrollTop=0;
+}
+function openPicker(){
+ input.value="";$("work-view").value=state.view==="searches"?"searches":"all";
+ listWorks();picker.showModal();input.focus();
+}
+$("find-work").onclick=openPicker;
+input.oninput=listWorks;
+picker.addEventListener("keydown",event=>{
+ if(event.target!==input&&!options.contains(event.target))return;
+ if(event.key==="Enter"&&event.target===input){
+  event.preventDefault();options.querySelector("button")?.click();return;
+ }
+ if(!["ArrowUp","ArrowDown"].includes(event.key))return;
+ event.preventDefault();
+ const down=event.key==="ArrowDown";
+ if(event.target===input){if(down)options.querySelector("button")?.focus()}
+ else (down?event.target.nextElementSibling:event.target.previousElementSibling||input)?.focus();
+});
+document.addEventListener("keydown",event=>{
+ if(event.key.toLowerCase()==="k"&&event.shiftKey&&!event.altKey&&!event.metaKey&&!event.ctrlKey&&
+    !event.target.matches("input,textarea,select,[contenteditable]")&&!document.querySelector("dialog[open]")){
+  event.preventDefault();openPicker();
+ }
+});
 function setMenuOpen(open){
  $("rail").classList.toggle("show",open);$("menu").setAttribute("aria-expanded",String(open));
 }
@@ -537,11 +735,24 @@ try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(box.v
 if(!copied){try{copied=document.execCommand("copy")}catch{}}
 $("copied").textContent=copied?"Copied":"The request is selected. Use your copy shortcut.";
 });
-$("export").addEventListener("click",()=>{const rows=filtered();const fields=["Citer_ID","Year","Title","Authors","DOI","Cited_Work_IDs","PDF_status","Local_paths","Author_overlap_by_work"];const quote=value=>{
+$("export").addEventListener("click",()=>{const rows=filtered();const fields=["Citer_ID","Year","Title","Authors","DOI","Cited_Work_IDs","PDF_status","Local_paths","Author_overlap_by_work",
+ "Link_IDs","First_seen_by_link","Evidence_IDs_by_link","Saved_search_providers_by_link"];const quote=value=>{
  const raw=String(value??"");
  const safe=/^[\s\uFEFF]*[=+@-]/.test(raw)||/^[\t\r\n]/.test(raw)?"'"+raw:raw;
  return '"'+safe.replaceAll('"','""')+'"';
-};const csv=[fields,...rows.map(row=>[row.id,row.year,row.title,row.authors,row.doi,matchingRelations(row).map(x=>x.work).join("; "),row.status,row.files.flatMap(x=>x.paths).join("; "),matchingRelations(row).map(x=>x.work+" ("+(x.overlap||"Unassessed")+")").join("; ")])].map(row=>row.map(quote).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));const a=link("",url);a.download="citation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+};
+const records=rows.map(row=>{
+ const links=matchingRelations(row);
+ const byLink=fn=>links.map(l=>l.id+" ("+fn(l)+")").join("; ");
+ return [row.id,row.year,row.title,row.authors,row.doi,links.map(l=>l.work).join("; "),row.status,
+  scopedFiles(row,links).flatMap(f=>f.paths).join("; "),
+  links.map(l=>l.work+" ("+(l.overlap||"Unassessed")+")").join("; "),
+  links.map(l=>l.id).join("; "),byLink(l=>l.first_seen||"unknown"),
+  byLink(l=>l.evidence.map(e=>e.id).join(", ")),
+  byLink(l=>{const seen=observed(l);return seen?seen.join(", ")||"not observed":"unavailable"})];
+});
+const csv=[fields,...records].map(row=>row.map(quote).join(",")).join("\r\n");
+const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));const a=link("",url);a.download="citation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 document.addEventListener("keydown",event=>{if(event.key==="/"&&!$("search").hidden&&!["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)&&!document.querySelector("dialog[open]")){event.preventDefault();$("search").focus()}});
 render();
 </script></body></html>

@@ -4,24 +4,47 @@ import sys
 sys.dont_write_bytecode = True
 import argparse
 from hashlib import sha256
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 from library_paths import external_library
 import json
 import os
+import re
 import subprocess
 import tempfile
 from urllib.parse import unquote, urlsplit
 import webbrowser
 from zipfile import BadZipFile, ZipFile
-from validate_citation_tracker import Workbook, TABLES, check_joins, check_counts, check_pdf_files
+from validate_citation_tracker import (
+    Workbook, TABLES, check_joins, check_counts, check_pdf_files, normalize_doi, valid_check_date,
+)
 
 
 def excel_date(value):
-    if not value:
+    """Keep unknown dates blank and accept both date forms used in the workbook."""
+    value = str(value).strip()
+    if not valid_check_date(value):
         return ""
-    return (datetime(1899, 12, 30) + timedelta(days=float(value))).strftime("%Y-%m-%d")
+    if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value):
+        serial = int(float(value))
+        # Excel's 1900 calendar includes a nonexistent leap day at serial 60.
+        if serial == 60:
+            return ""
+        epoch = date(1899, 12, 31 if serial < 60 else 30)
+        return (epoch + timedelta(days=serial)).isoformat()
+    return date.fromisoformat(value).isoformat()
+
+
+def alternate_dois(record):
+    """Match the collector's explicit identifier list, never a DOI in a note."""
+    primary = normalize_doi(record.get("DOI") or "")
+    aliases = []
+    for part in re.split(r"[;|\n]", record.get("Alternate_ID") or ""):
+        value = normalize_doi(part)
+        if re.fullmatch(r"10\.\d{4,9}/\S+", value) and value != primary and value not in aliases:
+            aliases.append(value)
+    return aliases
 
 
 def source_links(root, source):
@@ -319,9 +342,12 @@ def library_data(root):
     works = []
     for work in records["My Works"].values():
         group = manifest["groups"].get(work["Work_ID"])
+        aliases = alternate_dois(work)
         works.append({
             "id": work["Work_ID"], "title": work["Title"],
             "year": work["Year"], "group": group or work["Title"] or work["Work_ID"],
+            "has_filing_group": bool(group), "authors": work.get("Authors", ""),
+            "alternate_doi": aliases[0] if aliases else "", "alternate_dois": aliases,
             "doi": work["DOI"], "url": work["Canonical_URL"],
         })
     citations = []
@@ -341,6 +367,7 @@ def library_data(root):
             ]
             incoming.append({
                 "id": link["Link_ID"], "work": link["Cited_Work_ID"],
+                "first_seen": excel_date(link.get("First_Seen")),
                 "grade": link["Verification"], "overlap": link["Author_Overlap"],
                 "context": link["Citation_Context"], "primary": link["Primary_Evidence_ID"],
                 "action": link["Next_Action"], "evidence": evidence,
@@ -355,6 +382,7 @@ def library_data(root):
             "id": citer["Citer_ID"], "title": citer["Title"],
             "authors": citer["Authors"], "year": citer["Year"],
             "doi": citer["DOI"], "url": citer["Canonical_URL"],
+            "alternate_dois": alternate_dois(citer),
             "venue": citer["Venue"], "notes": citer["Metadata_Notes"],
             "links": incoming, "files": files,
             "status": retrieval.get("Download status", "Not recorded"),
